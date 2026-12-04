@@ -11,6 +11,17 @@ A spooky, multiplayer carrier-pigeon post in English, Spanish and Portuguese. Bu
 4. Release a pigeon from someone else with a message. It flies home at 70 km/h.
 5. Care for strays three times and they become yours, or release them home with a note.
 
+## For judges
+- **Live app:** _URL added after deploy_. No login: the app creates an anonymous loft for you.
+- **Video (< 3 min):** _YouTube link added before submission_.
+- The live app runs with `TIME_SCALE=60`, so a 4-hour real flight takes 4 minutes.
+- **Try it with two players:** open the app in a normal window and in a private window.
+  1. In each window, open a loft in a different city (type the city and pick it from the list).
+  2. In window A press **Give away** on a pigeon and copy the link. Open it in window B and take the pigeon.
+  3. In window B, write a note on that pigeon and press **Send**. Watch it fly; the letter lands in window A.
+  4. About 45 seconds after opening a loft, a stray from *The Loft on the Hill* arrives: care for it 3 times to adopt it, or release it with a note.
+- Language switch (EN / ES / PT) is at the top right.
+
 ## Run locally
 ```bash
 npm install
@@ -40,6 +51,11 @@ Specs and steering live in [`.kiro/`](.kiro): requirements, design and tasks for
 - On-screen notes come from fixed keys (`?n=released`), never from free text in the URL.
 - Production headers: CSP, `X-Frame-Options: DENY`, HSTS, `nosniff`, strict referrer, no `X-Powered-By`.
 - City data and letters are rendered as text by React; nothing is injected as HTML.
+
+## Third-party code and data
+No pre-existing code of ours was reused; everything was written during the Submission Period.
+Libraries: Next.js, React (MIT), Drizzle ORM, PGlite (Apache-2.0), postgres.js (Unlicense), SunCalc (BSD-2-Clause); dev: TypeScript, Vitest, fast-check (MIT/Apache-2.0).
+Data: GeoNames city list (CC BY 4.0). No third-party images, audio or fonts.
 
 ## City data
 World cities (population ≥ 15,000) come from [GeoNames](https://www.geonames.org), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

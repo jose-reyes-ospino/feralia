@@ -66,7 +66,8 @@ export function cleanMessage(raw: unknown): string {
     .replace(/[\u0000-\u001f\u007f]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, MESSAGE_MAX);
+    .slice(0, MESSAGE_MAX)
+    .trimEnd(); // cutting at the cap can leave a trailing space (found by the property test)
 }
 
 /** Index 0-7 into the translated moon names: new, waxing crescent, first quarter, waxing gibbous, full, waning gibbous, last quarter, waning crescent. */

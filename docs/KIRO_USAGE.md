@@ -1,29 +1,36 @@
 # How Kiro was used
 
-El Palomar Maldito was built in one day (4 December 2026) in conversation with the Kiro agent, running in the Kiro Crew dashboard. This page describes what actually happened; it does not claim features that were not used.
+El Palomar Maldito was built on 4 December 2026, inside the Kiroween 2026 Submission Period, in conversation with the Kiro agent running in **Kiro Crew** (the dashboard). This page answers the questions in the Official Rules and only describes what actually happened.
 
-## 1. Vibe coding the idea and the look
-- The idea started as a retro encyclopedia and turned into a pigeon-post game after talking through data sources, licences and costs with Kiro.
-- Kiro drew interactive mockups inline in the chat (HTML widgets): three visual directions (Neon 95, Gothic 1870, Fog), then a "spooky neon" direction that became the final style.
-- Kiro researched the facts behind the game: how homing pigeons really work (they only fly home, ~70 km/h), the Kiroween rules, Neon's free plan, GeoNames licensing.
+## Kiro IDE, CLI, Web, Crew
+Everything was done in one Kiro Crew chat session. Crew mattered in three ways:
+- **Inline widgets**: Kiro drew clickable HTML mockups in the chat, so we picked the look (three directions, then a "spooky neon" one) before writing code.
+- **Preview tab**: the dev server was shown live next to the chat, and Kiro fixed what broke there (Next.js was blocking its dev scripts for `127.0.0.1`).
+- **Research in the loop**: Kiro looked up the facts the game is built on (homing pigeons only fly home at ~70 km/h), these rules, Neon's free plan and GeoNames' licence, and changed the plan when a fact changed it (Spotify's API rules ruled out an earlier music idea).
 
-## 2. Steering docs (`.kiro/steering/`)
-Written early and updated as the project changed:
-- `product.md`: the one rule (a pigeon only flies home), the spooky layer, privacy principles, the three languages.
-- `tech.md`: stack, lazy flight resolution, idempotent landing, auth model, city data, licences.
-- `structure.md`: where things live.
+We did not try the IDE, CLI or Web for this project, so we cannot compare them.
 
-## 3. Spec (`.kiro/specs/pigeon-post/`)
-- `requirements.md`: EARS-style requirements for accounts, gifts, sending, arrivals, strays and the loft screen.
-- `design.md`: data model, lazy flights, auth, block/report, hardening.
-- `tasks.md`: the checklist, ticked as features landed.
+## Spec-driven development
+`.kiro/specs/pigeon-post/` holds `requirements.md` (EARS-style: accounts, gifts, sending, arrivals, strays, loft screen), `design.md` (data model, lazy flights, auth, block/report, hardening) and `tasks.md` (checklist).
 
-The first version of the spec was written right after the first working build, to capture the rules that the code had settled; every later feature (languages, world cities, security, block and report) was added to the spec and steering alongside the code.
+How it went, honestly: the very first build was vibe coded from the conversation. Right after it worked, Kiro wrote the spec to pin down the rules the code had settled (for example "a flight lands exactly once"). From then on every feature went spec first: three languages, world cities, the security pass, block and report. The spec paid off when tests were written: each integration test maps to a requirement, and the property tests name the requirement they protect (`R1`, `R3`, `R4`).
 
-## 4. Building and verifying
-- Kiro wrote the Next.js app, the game rules and the database layer, and ran the checks itself: TypeScript, 19 Vitest tests (unit tests for the rules and integration tests on an embedded Postgres), `next build`, real HTTP walkthroughs of the forms, and a headless Chrome check of the city picker.
-- Bugs found that way and fixed: dev scripts blocked when the preview opened `127.0.0.1`, headers not applied to `/`, a double-send race on pigeons.
-- A security pass reviewed every input and action: UUID checks, guarded updates, rate limits, note keys instead of URL text, safe redirects, production security headers. Block and report were added with tests.
+Compared with pure vibe coding, the spec stopped rules from drifting. "A pigeon only flies home" is one line in the spec, and every later feature (gifts, strays, adoption, ravens) was checked against it.
 
-## Not used
-Agent hooks, MCP servers and Kiro Powers were not used in this project.
+## Steering docs
+`.kiro/steering/` has `product.md`, `tech.md` and `structure.md`, all `inclusion: always`. The strategy that made the biggest difference was writing **rules, not descriptions**:
+- "Pure rules live in `game.ts` and must stay free of I/O" kept the game logic testable.
+- "Landing is idempotent: claim the flight with `UPDATE ... WHERE resolved = false RETURNING`" became the pattern later reused for every pigeon move in the security pass.
+- "Every string lives in `src/lib/i18n.ts`; never hardcode copy" kept English, Spanish and Portuguese complete.
+- "Never commit secrets" and the GeoNames credit rule keep the public repo clean.
+
+## Property-based testing (PBT)
+`src/lib/game.pbt.test.ts` uses fast-check for eight properties: distance is symmetric and bounded, a longer trip never lands sooner, night never makes a flight safer, messages are one line and cleaning is idempotent, ghost letters keep their length and spaces, a seal typed with any case or spacing still opens the loft, search folding is stable, moon and night are always valid.
+
+**It caught a real bug the unit tests missed.** Our first generator never produced text long enough to hit the 140-character cap; after making it build long, word-and-space text, fast-check found a message whose cut at 140 left a trailing space, so cleaning it twice gave a different result. The fix is one `trimEnd()` in `cleanMessage`.
+
+## Agent hooks, MCP, custom agents, Kiro powers
+Not used in this project. We chose to spend the time on specs, steering and tests.
+
+## Verification Kiro ran itself
+TypeScript strict, 27 Vitest tests (unit, property-based, and integration tests on an embedded Postgres), `next build`, form walkthroughs over real HTTP, a headless-Chrome check of the city picker under the production CSP, and `npm audit` (0 vulnerabilities).
