@@ -1,13 +1,14 @@
+/* Cozy spooky: plum dusk, candlelight, pumpkin, moss. The old variable names are kept so every page follows. */
 :root {
-  --bg: #05010a;
-  --panel: #0c0616;
-  --ink: #eaffe3;
-  --soft: #9a8bb8;
-  --tox: #39ff14;
-  --pum: #ff6a00;
-  --vio: #b026ff;
-  --blood: #ff1f4b;
-  --line: #2a1840;
+  --bg: #1a1222;
+  --panel: #2a1d33;
+  --ink: #f3e6d0;
+  --soft: #c9b3a6;
+  --tox: #ffb45e;
+  --pum: #d9692f;
+  --vio: #7a5a6e;
+  --blood: #b5546b;
+  --line: #4a3442;
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -15,22 +16,21 @@ html, body { margin: 0; background: var(--bg); color: var(--ink); }
 body { font-family: ui-monospace, Menlo, Consolas, monospace; min-height: 100vh; }
 a { color: var(--tox); }
 .crt { position: fixed; inset: 0; pointer-events: none; z-index: 50;
-  background: repeating-linear-gradient(0deg, rgba(0,0,0,.3) 0 1px, transparent 1px 3px),
-              radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.85) 100%); }
+  background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,.55) 100%); }
 .glowbg { position: fixed; inset: 0; pointer-events: none;
-  background: radial-gradient(circle at 85% 5%, rgba(57,255,20,.16), transparent 35%),
-              radial-gradient(circle at 0% 100%, rgba(176,38,255,.2), transparent 45%),
-              radial-gradient(circle at 100% 100%, rgba(255,106,0,.1), transparent 40%); }
+  background: radial-gradient(circle at 85% 5%, rgba(255,214,150,.14), transparent 35%),
+              radial-gradient(circle at 0% 100%, rgba(181,84,107,.16), transparent 45%),
+              radial-gradient(circle at 100% 100%, rgba(217,105,47,.12), transparent 40%); }
 .fog { position: fixed; left: -40%; right: -40%; bottom: -10%; height: 50%; pointer-events: none;
-  background: radial-gradient(ellipse at 30% 70%, rgba(57,255,20,.08), transparent 50%),
-              radial-gradient(ellipse at 70% 90%, rgba(176,38,255,.1), transparent 50%);
+  background: radial-gradient(ellipse at 30% 70%, rgba(233,241,255,.06), transparent 50%),
+              radial-gradient(ellipse at 70% 90%, rgba(233,241,255,.05), transparent 50%);
   animation: drift 16s ease-in-out infinite alternate; }
 @keyframes drift { to { transform: translateX(18%); } }
 .wrap { position: relative; max-width: 1100px; margin: 0 auto; padding: 28px 18px 60px; }
 
-h1.neon { margin: 0; font-family: Georgia, serif; font-size: clamp(30px, 6vw, 46px); color: #f3ffe9;
-  text-shadow: 0 0 4px #fff, 0 0 10px var(--tox), 0 0 22px var(--tox), 0 0 42px var(--tox); animation: flick 6s infinite; }
-h1.neon span { color: #ffe7d6; text-shadow: 0 0 4px #fff, 0 0 10px var(--pum), 0 0 24px var(--pum), 0 0 44px var(--pum); }
+h1.neon { margin: 0; font-family: Georgia, serif; font-style: italic; font-size: clamp(30px, 6vw, 46px); color: #fff4e2;
+  text-shadow: 0 0 18px rgba(255,180,94,.45), 0 2px 0 rgba(0,0,0,.4); }
+h1.neon span { color: #ffd58a; text-shadow: 0 0 22px rgba(217,105,47,.55), 0 2px 0 rgba(0,0,0,.4); }
 @keyframes flick { 0%, 18%, 22%, 62%, 64%, 100% { opacity: 1; } 20%, 63% { opacity: .4; } }
 .sub { font-size: 12px; color: var(--soft); letter-spacing: .08em; margin: 8px 0 20px; text-transform: uppercase; }
 .sub b { color: var(--tox); font-weight: normal; }
