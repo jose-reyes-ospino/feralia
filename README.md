@@ -31,5 +31,9 @@ Any Node host. On Vercel: set `DATABASE_URL` (e.g. Neon), `SECRET` (long random 
 ## Built with Kiro
 Specs and steering live in [`.kiro/`](.kiro): requirements, design and tasks for the pigeon post, plus product, tech and structure steering.
 
+## City data
+World cities (population ≥ 15,000) come from [GeoNames](https://www.geonames.org), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+`data/cities.tsv.gz` is built with `node scripts/build-cities.mjs <dir>` from `cities15000.zip`, `alternateNamesV2.zip` and `admin1CodesASCII.txt`, and loaded into the database on first start.
+
 ## License
-[MIT](LICENSE)
+Code: [MIT](LICENSE). City data: GeoNames, CC BY 4.0.

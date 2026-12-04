@@ -53,4 +53,4 @@ export function cityName(code: string, locale: "en" | "es" | "pt"): string {
 }
 
 /** The haunted, non-player loft. Its pigeons find new players. */
-export const HAUNTED_LOFT = { name: "El Palomar de la Colina", city: "PAR", lat: 48.886, lon: 2.343 };
+export const HAUNTED_LOFT = { name: "El Palomar de la Colina", city: "2988507", lat: 48.886, lon: 2.343 };

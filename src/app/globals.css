@@ -91,3 +91,13 @@ code.link { display: block; word-break: break-all; background: #05010a; border: 
 .lang { position: absolute; top: 14px; right: 18px; display: flex; gap: 4px; z-index: 60; }
 .lang button { padding: 3px 8px; font-size: 11px; border-width: 1px; }
 .lang button.on { border-color: var(--tox); color: var(--tox); box-shadow: 0 0 8px rgba(57,255,20,.5); }
+
+.picker { position: relative; }
+.picker .picked { display: block; margin-top: 5px; color: var(--tox); font-size: 11px; }
+.picker .options { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 70; list-style: none; margin: 0; padding: 4px;
+  background: #0a0414; color: var(--ink); border: 1px solid var(--tox); border-radius: 6px; box-shadow: 0 0 14px rgba(57,255,20,.35); max-height: 280px; overflow-y: auto; }
+.picker .options li { padding: 7px 9px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+.picker .options li span { color: var(--soft); font-size: 11px; }
+.picker .options li.on { background: rgba(57,255,20,.14); }
+.picker .options li.none { color: var(--soft); cursor: default; }
+.credit { margin-top: 40px; font-size: 10px; opacity: .7; }

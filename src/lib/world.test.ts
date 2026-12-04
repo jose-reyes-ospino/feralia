@@ -71,6 +71,19 @@ describe("the pigeon post", () => {
     expect(adopted.state).toBe("home");
   });
 
+  it("finds world cities as you type, in any language", async () => {
+    const { searchCities } = await import("./places");
+    const bog = await searchCities(db, "bog", "es");
+    expect(bog[0].name).toMatch(/Bogot/);
+    expect(bog[0].sub).toContain("Colombia");
+    expect((await searchCities(db, "nueva york", "en"))[0]?.country).toBe("US");
+    expect((await searchCities(db, "new york", "es"))[0]?.name).toBe("Nueva York");
+    expect((await searchCities(db, "munich", "pt"))[0]?.name).toBe("Munique");
+    expect((await searchCities(db, "sao pa", "pt"))[0]?.name).toMatch(/São Paulo/);
+    expect(await searchCities(db, "b", "en")).toEqual([]);
+    expect(await searchCities(db, "%_|", "en")).toEqual([]);
+  });
+
   it("landing a flight twice does nothing the second time", async () => {
     const before = (await db.execute("select count(*)::int as n from letters" as never)) as unknown;
     await world.resolveDueFlights(db, later(3_600_000));

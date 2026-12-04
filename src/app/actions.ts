@@ -3,11 +3,11 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createUser, currentUserId, forgetThisBrowser, issueKey, restoreWithPhrase, SEAL_COOKIE, showSealOnce } from "@/lib/auth";
-import { cityByCode } from "@/lib/cities";
 import { getDb } from "@/lib/db";
 import { cleanMessage } from "@/lib/game";
 import { isLocale, LOCALE_COOKIE } from "@/lib/i18n";
 import { getDict } from "@/lib/locale";
+import { getCity } from "@/lib/places";
 import * as world from "@/lib/world";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -51,13 +51,14 @@ export async function setLocaleAction(form: FormData) {
 
 export async function createLoftAction(form: FormData) {
   if (await currentUserId()) redirect("/");
-  const { t } = await getDict();
+  const { t, locale } = await getDict();
   const name = str(form, "name").slice(0, 40) || t.untitledLoft;
-  const city = cityByCode(str(form, "city"));
-  if (!city) back(t.note.pickCity);
+  const db = await getDb();
+  const place = await getCity(db, str(form, "city"), locale);
+  if (!place) back(t.note.pickCity);
+  const city = { code: place.id, name: place.name, lat: place.lat, lon: place.lon };
   const gift = str(form, "gift");
 
-  const db = await getDb();
   const { userId, phrase } = await createUser(db);
   const loft = await world.createLoft(db, userId, name, city);
   await issueKey(db, userId);

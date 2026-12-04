@@ -81,6 +81,21 @@ export const gifts = pgTable("gifts", {
   claimedBy: uuid("claimed_by"),
 });
 
+/** World cities from GeoNames (CC BY 4.0). `search` holds every name, unaccented, as "|name|name|". */
+export const cities = pgTable("cities", {
+  id: integer("id").primaryKey(),
+  name: text("name").notNull(),
+  nameEn: text("name_en"),
+  nameEs: text("name_es"),
+  namePt: text("name_pt"),
+  country: text("country").notNull(),
+  admin1: text("admin1"),
+  lat: doublePrecision("lat").notNull(),
+  lon: doublePrecision("lon").notNull(),
+  population: integer("population").notNull().default(0),
+  search: text("search").notNull(),
+});
+
 export const restoreAttempts = pgTable("restore_attempts", {
   id: uuid("id").primaryKey().defaultRandom(),
   ip: text("ip").notNull(),
@@ -156,5 +171,23 @@ CREATE TABLE IF NOT EXISTS restore_attempts (
   ip text NOT NULL,
   at timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS restore_attempts_idx ON restore_attempts(ip, at)
+CREATE INDEX IF NOT EXISTS restore_attempts_idx ON restore_attempts(ip, at);
+CREATE TABLE IF NOT EXISTS cities (
+  id integer PRIMARY KEY,
+  name text NOT NULL,
+  name_en text,
+  name_es text,
+  name_pt text,
+  country text NOT NULL,
+  admin1 text,
+  lat double precision NOT NULL,
+  lon double precision NOT NULL,
+  population integer NOT NULL DEFAULT 0,
+  search text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS cities_pop_idx ON cities(population DESC);
+CREATE TABLE IF NOT EXISTS app_meta (
+  key text PRIMARY KEY,
+  value text NOT NULL
+)
 `;

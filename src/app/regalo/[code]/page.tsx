@@ -1,9 +1,9 @@
 import { claimGiftAction } from "../../actions";
 import { NewLoftForm, Pigeon, Title } from "../../components";
 import { currentUserId } from "@/lib/auth";
-import { cityName } from "@/lib/cities";
 import { getDb } from "@/lib/db";
 import { getDict } from "@/lib/locale";
+import { placesById } from "@/lib/places";
 import { getGift, loftOfUser } from "@/lib/world";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +32,7 @@ export default async function Gift({ params }: { params: Promise<{ code: string 
   }
 
   const own = loft?.id === gift.from.id;
+  const fromCity = (await placesById(db, [gift.from.city], locale)).get(gift.from.city)?.name ?? "";
   return (
     <div className="center">
       <Title t={t} />
@@ -40,7 +41,7 @@ export default async function Gift({ params }: { params: Promise<{ code: string 
         <div className="nest" style={{ maxWidth: 200, margin: "0 auto" }}>
           <Pigeon />
           <div>{gift.pigeon.name}</div>
-          <small>{t.fromLoft(gift.from.name, cityName(gift.from.city, locale))}</small>
+          <small>{t.fromLoft(gift.from.name, fromCity)}</small>
         </div>
         <p className="muted">{t.giftExplain(gift.from.name)}</p>
         {own ? (

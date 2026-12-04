@@ -21,6 +21,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <main className="wrap">
           <LangSwitch locale={locale} />
           {children}
+          <footer className="muted credit">
+            Cities: <a href="https://www.geonames.org" target="_blank" rel="noopener noreferrer">GeoNames</a> · CC BY 4.0
+          </footer>
         </main>
       </body>
     </html>

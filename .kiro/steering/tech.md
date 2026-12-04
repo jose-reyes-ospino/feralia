@@ -14,3 +14,5 @@ inclusion: always
 - Never commit secrets. Everything configurable goes in `.env` with a blank entry in `.env.example`.
 - Tests: Vitest (`npm test`). Integration tests run on a temporary PGlite database.
 - License: MIT. Dependencies must be OSI-licensed.
+- Cities: GeoNames `cities15000` (CC BY 4.0) in `data/cities.tsv.gz`, loaded into the `cities` table when it is empty. Keep the credit in the footer and README.
+- City search: `GET /api/cities?q=` matches the start of any stored name (unaccented) and orders by population. `lofts.city` holds the GeoNames id; older 3-letter codes still resolve through `src/lib/cities.ts`.

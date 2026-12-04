@@ -4,11 +4,11 @@ import { careAction, cancelGiftAction, dismissSealAction, forgetAction, giftActi
 import { NewLoftForm, Pigeon, Title } from "./components";
 import { AutoRefresh, FlightTrack } from "./countdown";
 import { currentUserId, SEAL_COOKIE } from "@/lib/auth";
-import { cityName } from "@/lib/cities";
 import { getDb } from "@/lib/db";
 import { ADOPT_CARE, isNight, MESSAGE_MAX, moonIndex, ring } from "@/lib/game";
 import { HAUNTED_LETTER_KEY } from "@/lib/i18n";
 import { getDict } from "@/lib/locale";
+import { placesById } from "@/lib/places";
 import { loftOfUser, loftView, resolveDueFlights } from "@/lib/world";
 
 export const dynamic = "force-dynamic";
@@ -47,11 +47,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const now = new Date();
   const moon = t.moon[moonIndex(SunCalc.getMoonIllumination(now).phase)];
   const night = isNight(loft.lon, now);
+  const places = await placesById(db, [loft.city, ...[...v.lofts.values()].map((l) => l.city), ...v.outgoing.map((o) => o.to.city)], locale);
+  const placeName = (id?: string) => (id ? (places.get(id)?.name ?? "") : "");
 
   // Lofts with no owner (the haunted one) are shown in the reader's language.
   type L = { name: string; userId: string | null; city: string } | null | undefined;
   const nameOf = (l: L) => (!l ? t.deadLoft : l.userId === null ? t.hauntedName : l.name);
-  const ringOf = (homeLoftId: string, id: string) => ring(v.lofts.get(homeLoftId)?.city ?? loft.city, id);
+  const ringOf = (homeLoftId: string, id: string) => ring(places.get(v.lofts.get(homeLoftId)?.city ?? loft.city)?.country ?? "??", id);
   const nextArrival = [...v.outgoing.map((o) => o.flight.arrivesAt), ...v.incoming.map((i) => i.arrivesAt)].sort((a, b) => +a - +b)[0];
   const unread = v.inbox.filter((l) => !l.letter.readAt).length;
 
@@ -60,7 +62,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       <AutoRefresh at={nextArrival?.toISOString()} />
       <Title t={t} />
       <p className="sub">
-        {loft.name} · {cityName(loft.city, locale)} · {moon} · {night ? <b>{t.night}</b> : t.day}
+        {loft.name} · {placeName(loft.city)} · {moon} · {night ? <b>{t.night}</b> : t.day}
       </p>
 
       {params.nota && <div className="note">{params.nota}</div>}
@@ -104,7 +106,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                       ? t.bornHere
                       : p.state === "stray"
                         ? t.strayHome(nameOf(home))
-                        : t.fromLoft(nameOf(home), cityName(home?.city ?? "", locale))}
+                        : t.fromLoft(nameOf(home), placeName(home?.city))}
                   </small>
 
                   {mine && (
