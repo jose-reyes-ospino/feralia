@@ -5,10 +5,10 @@ import "./globals.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getDict();
-  return { title: t.title.join(" "), description: t.description, manifest: "/manifest.webmanifest" };
+  return { title: t.title.join(""), description: t.description, manifest: "/manifest.webmanifest" };
 }
 
-export const viewport: Viewport = { themeColor: "#05010a" };
+export const viewport: Viewport = { themeColor: "#1a1222" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { locale } = await getDict();

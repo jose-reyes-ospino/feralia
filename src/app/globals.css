@@ -28,6 +28,9 @@ a { color: var(--tox); }
 @keyframes drift { to { transform: translateX(18%); } }
 .wrap { position: relative; max-width: 1100px; margin: 0 auto; padding: 28px 18px 60px; }
 
+.brandmark { display: flex; align-items: center; gap: 14px; }
+.brandmark .seal { width: 76px; height: 76px; filter: drop-shadow(0 0 16px rgba(208,21,53,.5)); flex-shrink: 0; }
+@media (max-width: 480px) { .brandmark { flex-direction: column; align-items: flex-start; gap: 8px; } .brandmark .seal { width: 60px; height: 60px; } }
 h1.neon { margin: 0; font-family: Georgia, serif; font-style: italic; font-size: clamp(30px, 6vw, 46px); color: #fff4e2;
   text-shadow: 0 0 18px rgba(255,180,94,.45), 0 2px 0 rgba(0,0,0,.4); }
 h1.neon span { color: #ffd58a; text-shadow: 0 0 22px rgba(217,105,47,.55), 0 2px 0 rgba(0,0,0,.4); }

@@ -6,9 +6,14 @@ export { Pigeon } from "./pigeon";
 
 export function Title({ t }: { t: Dict }) {
   return (
-    <h1 className="neon">
-      {t.title[0]} <span>{t.title[1]}</span>
-    </h1>
+    <div className="brandmark">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/brand/feralia-sello-contraste.svg" alt="" className="seal" width={76} height={76} />
+      <h1 className="neon">
+        {t.title[0]}
+        <span>{t.title[1]}</span>
+      </h1>
+    </div>
   );
 }
 
