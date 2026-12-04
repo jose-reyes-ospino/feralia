@@ -1,0 +1,30 @@
+# Design: pigeon post
+
+## Data
+| Table | Purpose |
+|---|---|
+| users | anonymous account; `recovery_hash` = HMAC(SECRET, seal) |
+| auth_tokens | SHA-256 of each browser key |
+| lofts | name, city code, lat/lon; `user_id` null for the haunted loft |
+| pigeons | `home_loft_id`, `current_loft_id`, `state` (home, away, stray, gifted, flying), care, ghost |
+| flights | from, to (always the pigeon's home), outcome, `landed_loft_id`, `arrives_at`, `resolved` |
+| letters | recipient loft, sender loft, kind (letter, stray, ghost, raven) |
+| gifts | single-use code for a caged pigeon |
+| restore_attempts | rate limiting |
+
+## Lazy flights
+No scheduler. `sendPigeon` picks the outcome and landing loft and stores `arrives_at`.
+Every loft render calls `resolveDueFlights`, which claims each due flight with a guarded `UPDATE ... RETURNING` so concurrent requests cannot land it twice.
+The client only shows countdowns and calls `router.refresh()` when one reaches zero.
+
+## Auth
+- Key: 32 random bytes, base64url, `HttpOnly; SameSite=Lax; Secure` (prod), 400 days.
+- Seal: six words from a ~190-word list (~46 bits) plus a per-IP limit.
+- Seal is shown once via a short-lived HttpOnly cookie, removed when the player confirms.
+
+## Privacy and safety
+- City only. Messages capped and stripped of control characters. React escapes all text.
+- Incoming flights are not revealed until they land.
+
+## Out of scope for the hackathon
+Passkeys, QR transfer, web push, weather from Open-Meteo, block/report, moderation.

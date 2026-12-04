@@ -1,0 +1,80 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "palomar-test-"));
+process.env.PGLITE_DIR = path.join(dir, "db");
+process.env.TIME_SCALE = "100000"; // cooldowns and flights take almost no time
+delete process.env.DATABASE_URL;
+
+const { getDb } = await import("./db");
+const { createUser } = await import("./auth");
+const world = await import("./world");
+const { CITIES } = await import("./cities");
+
+const later = (ms: number) => new Date(Date.now() + ms);
+
+describe("the pigeon post", () => {
+  let db: Awaited<ReturnType<typeof getDb>>;
+  beforeAll(async () => {
+    db = await getDb();
+  });
+  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it("a gifted pigeon carries a letter back to its home", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.99); // always arrives
+    const a = await createUser(db);
+    const b = await createUser(db);
+    const ana = await world.createLoft(db, a.userId, "Ana", CITIES[0]);
+    const leo = await world.createLoft(db, b.userId, "Leo", CITIES[1]);
+
+    const viewA = await world.loftView(db, ana);
+    expect(viewA.here).toHaveLength(4);
+
+    const code = await world.makeGift(db, ana, viewA.here[0].id);
+    await expect(world.claimGift(db, ana, code)).rejects.toThrow(); // not your own gift
+    await world.claimGift(db, leo, code);
+
+    const viewL = await world.loftView(db, leo);
+    const gifted = viewL.here.find((p) => p.homeLoftId === ana.id)!;
+    expect(gifted.state).toBe("away");
+
+    await expect(world.sendPigeon(db, leo, viewL.here.find((p) => p.homeLoftId === leo.id)!.id, "hola")).rejects.toThrow(/casa/);
+    await world.sendPigeon(db, leo, gifted.id, "Hola Ana, la niebla llegó.");
+    await world.resolveDueFlights(db, later(3_600_000));
+
+    const after = await world.loftView(db, ana);
+    expect(after.here.map((p) => p.id)).toContain(gifted.id);
+    expect(after.inbox.some((l) => l.letter.body === "Hola Ana, la niebla llegó." && l.letter.kind === "letter")).toBe(true);
+    vi.restoreAllMocks();
+  });
+
+  it("a stray from the haunted loft can be cared for and adopted", async () => {
+    const u = await createUser(db);
+    const loft = await world.createLoft(db, u.userId, "Sótano", CITIES[2]);
+    await world.resolveDueFlights(db, later(60_000));
+
+    const v = await world.loftView(db, loft);
+    const stray = v.here.find((p) => p.state === "stray")!;
+    expect(stray).toBeTruthy();
+    expect(v.inbox[0].letter.kind).toBe("stray");
+
+    expect(await world.careForStray(db, loft, stray.id)).toBe("cared");
+    await new Promise((r) => setTimeout(r, 60)); // cooldown at this time scale is ~36 ms
+    expect(await world.careForStray(db, loft, stray.id)).toBe("cared");
+    await new Promise((r) => setTimeout(r, 60));
+    expect(await world.careForStray(db, loft, stray.id)).toBe("adopted");
+
+    const adopted = (await world.loftView(db, loft)).here.find((p) => p.id === stray.id)!;
+    expect(adopted.homeLoftId).toBe(loft.id);
+    expect(adopted.state).toBe("home");
+  });
+
+  it("landing a flight twice does nothing the second time", async () => {
+    const before = (await db.execute("select count(*)::int as n from letters" as never)) as unknown;
+    await world.resolveDueFlights(db, later(3_600_000));
+    const afterRows = (await db.execute("select count(*)::int as n from letters" as never)) as unknown;
+    expect(JSON.stringify(afterRows)).toBe(JSON.stringify(before));
+  });
+});

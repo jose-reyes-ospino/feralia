@@ -1,0 +1,9 @@
+{
+  "name": "El Palomar Maldito",
+  "short_name": "Palomar",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#05010a",
+  "theme_color": "#05010a",
+  "lang": "es"
+}

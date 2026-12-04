@@ -1,0 +1,13 @@
+node_modules/
+.next/
+out/
+.data/
+*.tsbuildinfo
+next-env.d.ts
+.env
+.env.*
+!.env.example
+.DS_Store
+.vercel/
+# Early mockups from a different idea; not part of this project.
+mockups/
