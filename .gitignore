@@ -11,3 +11,5 @@ next-env.d.ts
 .vercel/
 # Early mockups from a different idea; not part of this project.
 mockups/
+.vercel
+.env*

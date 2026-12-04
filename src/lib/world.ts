@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, lte, ne, sql } from "drizzle-orm";
 import { HAUNTED_LOFT, type City } from "./cities";
 import { getDb, type DB } from "./db";
+import * as SunCalc from "suncalc";
+import { parseAppearance, randomAppearance, storedAppearance, type Appearance } from "./appearance";
 import {
   ADOPT_CARE,
   canCare,
@@ -9,7 +11,12 @@ import {
   distanceKm,
   fade,
   flightMs,
+  hatchesDue,
+  hatchHours,
+  isFullMoon,
   isNight,
+  loftLevel,
+  MAX_PIGEONS,
   PIGEON_NAMES,
   timeScale,
 } from "./game";
@@ -48,7 +55,9 @@ export async function createLoft(db: DB, userId: string, name: string, city: Cit
       .returning();
     const names = new Set<string>();
     while (names.size < 4) names.add(pickName());
-    await tx.insert(pigeons).values([...names].map((n) => ({ name: n, homeLoftId: loft.id, currentLoftId: loft.id, state: "home" })));
+    await tx
+      .insert(pigeons)
+      .values([...names].map((n) => ({ name: n, homeLoftId: loft.id, currentLoftId: loft.id, state: "home", appearance: randomAppearance() })));
 
     const haunted = await hauntedLoft(tx);
     const [ghost] = await tx
@@ -121,7 +130,10 @@ export async function resolveDueFlights(db: DB, now = new Date()) {
         await tx.update(pigeons).set({ currentLoftId: f.toLoftId, state: "home" }).where(eq(pigeons.id, f.pigeonId));
         if (f.landedLoftId) await deliver(f.landedLoftId, "raven", body, null);
       } else {
-        await tx.update(pigeons).set({ currentLoftId: f.toLoftId, state: "home" }).where(eq(pigeons.id, f.pigeonId));
+        // A pigeon carried out to a friend stays there ("away") until it flies home with the reply.
+        const [p] = await tx.select({ home: pigeons.homeLoftId }).from(pigeons).where(eq(pigeons.id, f.pigeonId)).limit(1);
+        const state = p && p.home === f.toLoftId ? "home" : "away";
+        await tx.update(pigeons).set({ currentLoftId: f.toLoftId, state }).where(eq(pigeons.id, f.pigeonId));
         await deliver(f.toLoftId, "letter", body, f.pigeonId);
       }
     });
@@ -209,14 +221,59 @@ export async function releaseToFog(db: DB, loft: Loft, pigeonId: string, message
 
 // ---- Cozy house contracts (spec: .kiro/specs/cozy-house/design.md). Bodies are filled in by workstream A. ----
 
-/** Hatches every egg that is due for this loft. Returns how many hatched. */
-export async function hatchEggs(_db: DB, _loft: Loft, _now = new Date()): Promise<number> {
-  throw new Error("hatchEggs: not implemented yet");
+async function flockSize(db: DB | Tx, loftId: string): Promise<number> {
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(pigeons).where(eq(pigeons.homeLoftId, loftId));
+  return n;
 }
 
-/** Paints a pigeon born in this loft that is at home. `raw` is untrusted form data. */
-export async function paintPigeon(_db: DB, _loft: Loft, _pigeonId: string, _raw: unknown): Promise<void> {
-  throw new Error("paintPigeon: not implemented yet");
+/**
+ * Hatches every egg that is due for this loft (R1). Lazy: called when the loft is shown.
+ * The guarded update on last_hatch_at means two requests at once cannot both hatch the same eggs.
+ */
+export async function hatchEggs(db: DB, loft: Loft, now = new Date()): Promise<number> {
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select().from(lofts).where(eq(lofts.id, loft.id)).limit(1);
+    if (!current || current.userId === null) return 0;
+    const room = MAX_PIGEONS - (await flockSize(tx, loft.id));
+    const due = hatchesDue(current.lastHatchAt, now, hatchHours(), timeScale(), Math.max(0, room));
+    if (room <= 0) {
+      // Full loft: keep the clock at now so the next egg starts counting only when room opens.
+      await tx.update(lofts).set({ lastHatchAt: now }).where(and(eq(lofts.id, loft.id), eq(lofts.lastHatchAt, current.lastHatchAt)));
+      return 0;
+    }
+    if (due.count === 0) return 0;
+    const claimed = await tx
+      .update(lofts)
+      .set({ lastHatchAt: due.newLast })
+      .where(and(eq(lofts.id, loft.id), eq(lofts.lastHatchAt, current.lastHatchAt)))
+      .returning({ id: lofts.id });
+    if (!claimed[0]) return 0; // another request hatched them first
+    await tx.insert(pigeons).values(
+      Array.from({ length: due.count }, () => ({
+        name: pickName(),
+        homeLoftId: loft.id,
+        currentLoftId: loft.id,
+        state: "home",
+        appearance: randomAppearance(),
+      })),
+    );
+    return due.count;
+  });
+}
+
+/** Paints a pigeon born in this loft that is at home (R2). `raw` is untrusted form data. */
+export async function paintPigeon(db: DB, loft: Loft, pigeonId: string, raw: unknown): Promise<void> {
+  const [fresh] = await db.select({ ghostUnlocked: lofts.ghostUnlocked }).from(lofts).where(eq(lofts.id, loft.id)).limit(1);
+  const look = parseAppearance(raw, { allowLocked: !!fresh?.ghostUnlocked });
+  if (!look) {
+    throw new GameError(parseAppearance(raw, { allowLocked: true }) ? "lockedLook" : "badLook");
+  }
+  const done = await db
+    .update(pigeons)
+    .set({ appearance: look })
+    .where(and(eq(pigeons.id, pigeonId), eq(pigeons.homeLoftId, loft.id), eq(pigeons.currentLoftId, loft.id), eq(pigeons.state, "home")))
+    .returning({ id: pigeons.id });
+  if (!done[0]) throw new GameError("notInLoft");
 }
 
 export interface Friend {
@@ -225,14 +282,55 @@ export interface Friend {
   city: string;
 }
 
-/** Lofts linked to this one (R3.1). Never the haunted loft, never a blocked loft. */
-export async function friendsOf(_db: DB, _loft: Loft): Promise<Friend[]> {
-  throw new Error("friendsOf: not implemented yet");
+/**
+ * Lofts linked to this one (R3.1): one holds the other's pigeon, or one wrote to the other
+ * (ravens excluded). Never the haunted loft, never a loft this one blocked, never itself.
+ */
+export async function friendsOf(db: DB, loft: Loft): Promise<Friend[]> {
+  const rows = await db.execute(sql`
+    with linked as (
+      select current_loft_id as id from pigeons where home_loft_id = ${loft.id} and current_loft_id is not null
+      union select home_loft_id from pigeons where current_loft_id = ${loft.id}
+      union select from_loft_id from letters where loft_id = ${loft.id} and kind <> 'raven' and from_loft_id is not null
+      union select loft_id from letters where from_loft_id = ${loft.id} and kind <> 'raven'
+      union select claimed_by from gifts where from_loft_id = ${loft.id} and claimed_by is not null
+      union select from_loft_id from gifts where claimed_by = ${loft.id}
+    )
+    select l.id, l.name, l.city from lofts l join linked on linked.id = l.id
+    where l.id <> ${loft.id} and l.user_id is not null
+      and l.id not in (select blocked_loft_id from blocks where blocker_loft_id = ${loft.id})
+    order by l.name
+  `);
+  const list = (Array.isArray(rows) ? rows : (rows as unknown as { rows: unknown[] }).rows) as Friend[];
+  return list.map((r) => ({ id: String(r.id), name: String(r.name), city: String(r.city) }));
 }
 
-/** Sends one of this loft's pigeons, at home, to a friend's loft with a letter. */
-export async function sendToFriend(_db: DB, _loft: Loft, _pigeonId: string, _friendId: string, _message: string): Promise<{ arrivesAt: Date }> {
-  throw new Error("sendToFriend: not implemented yet");
+/** Sends one of this loft's pigeons, at home, to a friend's loft with a letter (R3.2). */
+export async function sendToFriend(db: DB, loft: Loft, pigeonId: string, friendId: string, message: string): Promise<{ arrivesAt: Date }> {
+  if (!message) throw new GameError("needMessage");
+  const friends = await friendsOf(db, loft);
+  if (!friends.some((f) => f.id === friendId)) throw new GameError("notFriend");
+  const [friend] = await db.select().from(lofts).where(eq(lofts.id, friendId)).limit(1);
+  if (!friend) throw new GameError("notFriend");
+
+  const now = new Date();
+  const ms = flightMs(distanceKm(loft, friend), timeScale());
+  let outcome = decideOutcome(Math.random(), isNight(loft.lon, now) || isNight(friend.lon, now));
+  let landed: string | null = null;
+  if (outcome === "lost" || outcome === "raven") landed = await randomOtherLoft(db, [loft.id, friend.id]);
+  if (!landed) outcome = "arrive"; // nowhere else to go: it gets there after all
+  const arrivesAt = new Date(now.getTime() + ms);
+
+  await db.transaction(async (tx) => {
+    const moved = await tx
+      .update(pigeons)
+      .set({ state: "flying", currentLoftId: null })
+      .where(and(eq(pigeons.id, pigeonId), eq(pigeons.homeLoftId, loft.id), eq(pigeons.currentLoftId, loft.id), eq(pigeons.state, "home")))
+      .returning({ id: pigeons.id });
+    if (!moved[0]) throw new GameError("cantFly");
+    await tx.insert(flights).values({ pigeonId, fromLoftId: loft.id, toLoftId: friend.id, message, arrivesAt, outcome, landedLoftId: landed });
+  });
+  return { arrivesAt };
 }
 
 /** Caring for a stray. Enough care and it forgets its old home. */
@@ -250,6 +348,10 @@ export async function careForStray(db: DB, loft: Loft, pigeonId: string): Promis
     .where(and(eq(pigeons.id, p.id), eq(pigeons.care, p.care), eq(pigeons.currentLoftId, loft.id), eq(pigeons.state, "stray")))
     .returning({ id: pigeons.id });
   if (!done[0]) throw new GameError("resting");
+  // R2.3: adopting a stray under a full moon unlocks the ghost plumage.
+  if (adopt && isFullMoon(SunCalc.getMoonIllumination(now).phase)) {
+    await db.update(lofts).set({ ghostUnlocked: true }).where(eq(lofts.id, loft.id));
+  }
   return adopt ? "adopted" : "cared";
 }
 
@@ -350,7 +452,36 @@ export async function loftView(db: DB, loft: Loft) {
   // Blocked lofts are listed without their names: a raven letter must not reveal its sender.
   const blocked = await db.select().from(blocks).where(eq(blocks.blockerLoftId, loft.id)).orderBy(desc(blocks.createdAt));
 
-  return { here, away, outgoing, incoming, inbox, lofts: byId, openGifts, blocked };
+  // The pigeon that carried each letter, with its look, for the arrival view (R5.2).
+  const carrierIds = [...new Set(inbox.map((r) => r.letter.pigeonId).filter((x): x is string => !!x))];
+  const carriers = carrierIds.length ? await db.select().from(pigeons).where(inArray(pigeons.id, carrierIds)) : [];
+  const carrierById = new Map(carriers.map((p) => [p.id, p]));
+  const inboxWithPigeon = inbox.map((row) => {
+    const p = row.letter.pigeonId ? carrierById.get(row.letter.pigeonId) : undefined;
+    return { ...row, pigeon: p ? { id: p.id, name: p.name, appearance: storedAppearance(p.appearance) as Appearance, homeLoftId: p.homeLoftId } : null };
+  });
+
+  const [fresh] = await db.select().from(lofts).where(eq(lofts.id, loft.id)).limit(1);
+  const flock = mine.length;
+  const { level, nests } = loftLevel(flock);
+  const room = MAX_PIGEONS - flock;
+  const nextHatchAt = room > 0 && fresh ? hatchesDue(fresh.lastHatchAt, new Date(), hatchHours(), timeScale(), room).nextAt : null;
+
+  const withLook = <T extends { appearance: unknown }>(p: T) => ({ ...p, appearance: storedAppearance(p.appearance) as Appearance });
+
+  return {
+    here: here.map(withLook),
+    away: away.map(withLook),
+    outgoing: outgoing.map((o) => ({ ...o, pigeon: withLook(o.pigeon) })),
+    incoming,
+    inbox: inboxWithPigeon,
+    lofts: byId,
+    openGifts,
+    blocked,
+    growth: { level, nests, flock, nextHatchAt },
+    friends: await friendsOf(db, loft),
+    ghostUnlocked: !!fresh?.ghostUnlocked,
+  };
 }
 
 
