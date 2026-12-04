@@ -1,22 +1,27 @@
 import type { Metadata, Viewport } from "next";
+import { LangSwitch } from "./components";
+import { getDict } from "@/lib/locale";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: "El Palomar Maldito",
-  description: "Correo por palomas mensajeras, con fantasmas. Una paloma solo vuela a casa.",
-  manifest: "/manifest.webmanifest",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getDict();
+  return { title: t.title.join(" "), description: t.description, manifest: "/manifest.webmanifest" };
+}
 
 export const viewport: Viewport = { themeColor: "#05010a" };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const { locale } = await getDict();
   return (
-    <html lang="es">
+    <html lang={locale}>
       <body>
         <div className="crt" aria-hidden />
         <div className="glowbg" aria-hidden />
         <div className="fog" aria-hidden />
-        <main className="wrap">{children}</main>
+        <main className="wrap">
+          <LangSwitch locale={locale} />
+          {children}
+        </main>
       </body>
     </html>
   );

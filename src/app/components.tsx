@@ -1,39 +1,53 @@
-import { createLoftAction } from "./actions";
-import { CITIES } from "@/lib/cities";
+import { createLoftAction, setLocaleAction } from "./actions";
+import { CITIES, cityName } from "@/lib/cities";
+import { LOCALE_NAMES, LOCALES, type Dict, type Locale } from "@/lib/i18n";
 
 export { Pigeon } from "./pigeon";
 
-export function Title() {
+export function Title({ t }: { t: Dict }) {
   return (
     <h1 className="neon">
-      El Palomar <span>Maldito</span>
+      {t.title[0]} <span>{t.title[1]}</span>
     </h1>
   );
 }
 
+export function LangSwitch({ locale }: { locale: Locale }) {
+  return (
+    <form action={setLocaleAction} className="lang">
+      {LOCALES.map((l) => (
+        <button key={l} name="locale" value={l} className={l === locale ? "on" : ""} aria-pressed={l === locale}>
+          {LOCALE_NAMES[l]}
+        </button>
+      ))}
+    </form>
+  );
+}
+
 /** Creates an anonymous account and a loft. With a gift code, claims the gift too. */
-export function NewLoftForm({ gift }: { gift?: string }) {
+export function NewLoftForm({ t, locale, gift }: { t: Dict; locale: Locale; gift?: string }) {
+  const cities = [...CITIES].sort((a, b) => cityName(a.code, locale).localeCompare(cityName(b.code, locale), locale));
   return (
     <form action={createLoftAction} className="stack">
       {gift && <input type="hidden" name="gift" value={gift} />}
       <label>
-        Nombre de tu palomar
-        <input name="name" maxLength={40} placeholder="El palomar del sótano" required />
+        {t.loftNameLabel}
+        <input name="name" maxLength={40} placeholder={t.loftNamePlaceholder} required />
       </label>
       <label>
-        Ciudad (solo la ciudad, nunca tu dirección)
+        {t.cityLabel}
         <select name="city" defaultValue="BOG" required>
-          {CITIES.map((c) => (
+          {cities.map((c) => (
             <option key={c.code} value={c.code}>
-              {c.name}
+              {cityName(c.code, locale)}
             </option>
           ))}
         </select>
       </label>
       <button className="go" type="submit">
-        Encender el farol
+        {t.lightLantern}
       </button>
-      <p className="muted">Sin correo ni contraseña. Te daremos un sello secreto para volver.</p>
+      <p className="muted">{t.noEmail}</p>
     </form>
   );
 }

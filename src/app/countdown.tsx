@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Pigeon } from "./pigeon";
 
-function fmt(ms: number) {
-  if (ms <= 0) return "llegando…";
+function fmt(ms: number, arriving: string) {
+  if (ms <= 0) return arriving;
   const s = Math.ceil(ms / 1000);
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
@@ -16,7 +16,7 @@ function fmt(ms: number) {
 }
 
 /** A live clock. When it hits zero the server lands the flight on the next render. */
-export function Countdown({ to }: { to: string }) {
+export function Countdown({ to, arriving }: { to: string; arriving: string }) {
   const router = useRouter();
   const target = new Date(to).getTime();
   const [now, setNow] = useState(() => Date.now());
@@ -27,10 +27,10 @@ export function Countdown({ to }: { to: string }) {
   useEffect(() => {
     if (now >= target + 1000) router.refresh();
   }, [now, target, router]);
-  return <>{fmt(target - now)}</>;
+  return <>{fmt(target - now, arriving)}</>;
 }
 
-export function FlightTrack({ from, to, departed, arrives, label }: { from: string; to: string; departed: string; arrives: string; label: string }) {
+export function FlightTrack({ from, to, departed, arrives, label, arriving }: { from: string; to: string; departed: string; arrives: string; label: string; arriving: string }) {
   const start = new Date(departed).getTime();
   const end = new Date(arrives).getTime();
   const [now, setNow] = useState(() => Date.now());
@@ -47,7 +47,7 @@ export function FlightTrack({ from, to, departed, arrives, label }: { from: stri
       <div className="ends">
         <span>{from}</span>
         <b>
-          {label} · <Countdown to={arrives} />
+          {label} · <Countdown to={arrives} arriving={arriving} />
         </b>
         <span>{to}</span>
       </div>

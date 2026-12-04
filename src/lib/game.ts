@@ -69,15 +69,9 @@ export function cleanMessage(raw: unknown): string {
     .slice(0, MESSAGE_MAX);
 }
 
-export function moonName(phase: number): string {
-  if (phase < 0.03 || phase > 0.97) return "luna nueva";
-  if (phase < 0.22) return "luna creciente";
-  if (phase < 0.28) return "cuarto creciente";
-  if (phase < 0.47) return "gibosa creciente";
-  if (phase < 0.53) return "luna llena";
-  if (phase < 0.72) return "gibosa menguante";
-  if (phase < 0.78) return "cuarto menguante";
-  return "luna menguante";
+/** Index 0-7 into the translated moon names: new, waxing crescent, first quarter, waxing gibbous, full, waning gibbous, last quarter, waning crescent. */
+export function moonIndex(phase: number): number {
+  return Math.round(phase * 8) % 8;
 }
 
 export const PIGEON_NAMES = [

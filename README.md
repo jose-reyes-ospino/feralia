@@ -1,6 +1,6 @@
 # El Palomar Maldito 🕯️🐦
 
-A spooky, multiplayer carrier-pigeon post. Built for **Kiroween 2026** (category: Resurrection).
+A spooky, multiplayer carrier-pigeon post in English, Spanish and Portuguese. Built for **Kiroween 2026** (category: Resurrection).
 
 **The one rule: a pigeon only flies home.** To write to someone you need a pigeon born in their loft. Giving away a pigeon born in yours is giving someone your address. Lost pigeons land in strangers' lofts; some come back as ghosts; ravens steal letters.
 

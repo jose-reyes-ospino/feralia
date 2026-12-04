@@ -24,4 +24,6 @@ A pigeon only flies to its home loft. Every feature follows from this.
 - No login. Anonymous accounts with a recovery phrase ("el sello").
 - City only, never an exact location.
 - Short messages (140 chars). Real-time flights at 70 km/h; `TIME_SCALE` speeds demos.
-- UI copy is in Spanish.
+- UI in English, Spanish and Portuguese. Every string lives in `src/lib/i18n.ts`; never hardcode copy in components.
+- Language: the `palomar_lang` cookie (EN/ES/PT switch), else the browser's Accept-Language, else English.
+- Text stored in the database by the game itself (the haunted letter) is a key like `@haunted.welcome`, translated on display.

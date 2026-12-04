@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, lte, ne, sql } from "drizzle-orm";
-import { cityByCode, HAUNTED_LOFT, type City } from "./cities";
+import { HAUNTED_LOFT, type City } from "./cities";
 import { getDb, type DB } from "./db";
 import {
   ADOPT_CARE,
@@ -13,9 +13,14 @@ import {
   PIGEON_NAMES,
   timeScale,
 } from "./game";
+import { HAUNTED_LETTER_KEY, type ErrKey } from "./i18n";
 import { flights, gifts, letters, lofts, pigeons } from "./schema";
 
-export class GameError extends Error {}
+export class GameError extends Error {
+  constructor(public key: ErrKey) {
+    super(key);
+  }
+}
 
 type Loft = typeof lofts.$inferSelect;
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
@@ -54,7 +59,7 @@ export async function createLoft(db: DB, userId: string, name: string, city: Cit
       pigeonId: ghost.id,
       fromLoftId: haunted.id,
       toLoftId: haunted.id,
-      message: "Si lees esto, el palomar de la colina sigue encendido.",
+      message: HAUNTED_LETTER_KEY,
       arrivesAt: new Date(Date.now() + 45_000),
       outcome: "lost",
       landedLoftId: loft.id,
@@ -113,12 +118,12 @@ async function randomOtherLoft(db: DB | Tx, exclude: string[]): Promise<string |
 /** A pigeon at your loft that belongs elsewhere flies home, carrying your note. */
 export async function sendPigeon(db: DB, loft: Loft, pigeonId: string, message: string) {
   const [p] = await db.select().from(pigeons).where(and(eq(pigeons.id, pigeonId), eq(pigeons.currentLoftId, loft.id))).limit(1);
-  if (!p) throw new GameError("Esa paloma no está en tu palomar.");
-  if (p.homeLoftId === loft.id) throw new GameError("Esa paloma ya está en su casa: solo vuela de vuelta a casa.");
-  if (p.state !== "away" && p.state !== "stray") throw new GameError("Esa paloma no puede volar ahora.");
+  if (!p) throw new GameError("notInLoft");
+  if (p.homeLoftId === loft.id) throw new GameError("alreadyHome");
+  if (p.state !== "away" && p.state !== "stray") throw new GameError("cantFly");
 
   const [home] = await db.select().from(lofts).where(eq(lofts.id, p.homeLoftId)).limit(1);
-  if (!home) throw new GameError("Su palomar ya no existe.");
+  if (!home) throw new GameError("loftGone");
 
   const now = new Date();
   const ms = flightMs(distanceKm(loft, home), timeScale());
@@ -141,15 +146,15 @@ export async function sendPigeon(db: DB, loft: Loft, pigeonId: string, message: 
       landedLoftId: landed,
     });
   });
-  return { arrivesAt, homeName: home.name };
+  return { arrivesAt, homeName: home.name, haunted: home.userId === null };
 }
 
 /** Caring for a stray. Enough care and it forgets its old home. */
 export async function careForStray(db: DB, loft: Loft, pigeonId: string): Promise<"cared" | "adopted"> {
   const [p] = await db.select().from(pigeons).where(and(eq(pigeons.id, pigeonId), eq(pigeons.currentLoftId, loft.id), eq(pigeons.state, "stray"))).limit(1);
-  if (!p) throw new GameError("No hay una paloma extraviada así en tu palomar.");
+  if (!p) throw new GameError("noStray");
   const now = new Date();
-  if (!canCare(p.lastCareAt, now, timeScale())) throw new GameError("Está descansando. Vuelve más tarde.");
+  if (!canCare(p.lastCareAt, now, timeScale())) throw new GameError("resting");
   const care = p.care + 1;
   if (care >= ADOPT_CARE) {
     await db.update(pigeons).set({ care, lastCareAt: now, homeLoftId: loft.id, state: "home", ghost: false }).where(eq(pigeons.id, p.id));
@@ -162,7 +167,7 @@ export async function careForStray(db: DB, loft: Loft, pigeonId: string): Promis
 /** Put one of your own pigeons in a cage for someone else. They get your address. */
 export async function makeGift(db: DB, loft: Loft, pigeonId: string): Promise<string> {
   const [p] = await db.select().from(pigeons).where(and(eq(pigeons.id, pigeonId), eq(pigeons.currentLoftId, loft.id), eq(pigeons.homeLoftId, loft.id), eq(pigeons.state, "home"))).limit(1);
-  if (!p) throw new GameError("Solo puedes regalar palomas nacidas en tu palomar que estén en casa.");
+  if (!p) throw new GameError("giftOnlyOwn");
   const code = crypto.randomBytes(9).toString("base64url");
   await db.transaction(async (tx) => {
     await tx.update(pigeons).set({ state: "gifted", currentLoftId: null }).where(eq(pigeons.id, p.id));
@@ -173,7 +178,7 @@ export async function makeGift(db: DB, loft: Loft, pigeonId: string): Promise<st
 
 export async function cancelGift(db: DB, loft: Loft, code: string) {
   const [g] = await db.select().from(gifts).where(and(eq(gifts.code, code), eq(gifts.fromLoftId, loft.id), isNull(gifts.claimedBy))).limit(1);
-  if (!g) throw new GameError("Ese regalo ya no está.");
+  if (!g) throw new GameError("giftGone");
   await db.transaction(async (tx) => {
     await tx.delete(gifts).where(eq(gifts.code, code));
     await tx.update(pigeons).set({ state: "home", currentLoftId: loft.id }).where(eq(pigeons.id, g.pigeonId));
@@ -198,7 +203,7 @@ export async function claimGift(db: DB, loft: Loft, code: string) {
       .set({ claimedBy: loft.id })
       .where(and(eq(gifts.code, code), isNull(gifts.claimedBy), ne(gifts.fromLoftId, loft.id)))
       .returning();
-    if (!claimed[0]) throw new GameError("Este regalo ya fue reclamado o es tuyo.");
+    if (!claimed[0]) throw new GameError("giftClaimedOrOwn");
     await tx.update(pigeons).set({ state: "away", currentLoftId: loft.id }).where(eq(pigeons.id, claimed[0].pigeonId));
   });
 }
@@ -245,6 +250,3 @@ export async function loftView(db: DB, loft: Loft) {
   return { here, away, outgoing, incoming, inbox, lofts: byId, openGifts };
 }
 
-export function cityLabel(code: string) {
-  return cityByCode(code)?.name ?? code;
-}

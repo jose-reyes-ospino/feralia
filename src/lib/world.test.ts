@@ -40,7 +40,7 @@ describe("the pigeon post", () => {
     const gifted = viewL.here.find((p) => p.homeLoftId === ana.id)!;
     expect(gifted.state).toBe("away");
 
-    await expect(world.sendPigeon(db, leo, viewL.here.find((p) => p.homeLoftId === leo.id)!.id, "hola")).rejects.toThrow(/casa/);
+    await expect(world.sendPigeon(db, leo, viewL.here.find((p) => p.homeLoftId === leo.id)!.id, "hola")).rejects.toThrow(/alreadyHome/);
     await world.sendPigeon(db, leo, gifted.id, "Hola Ana, la niebla llegó.");
     await world.resolveDueFlights(db, later(3_600_000));
 

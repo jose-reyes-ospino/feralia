@@ -4,22 +4,20 @@ import { careAction, cancelGiftAction, dismissSealAction, forgetAction, giftActi
 import { NewLoftForm, Pigeon, Title } from "./components";
 import { AutoRefresh, FlightTrack } from "./countdown";
 import { currentUserId, SEAL_COOKIE } from "@/lib/auth";
-import { cityByCode } from "@/lib/cities";
+import { cityName } from "@/lib/cities";
 import { getDb } from "@/lib/db";
-import { ADOPT_CARE, isNight, MESSAGE_MAX, moonName, ring } from "@/lib/game";
-import { cityLabel, loftOfUser, loftView, resolveDueFlights } from "@/lib/world";
+import { ADOPT_CARE, isNight, MESSAGE_MAX, moonIndex, ring } from "@/lib/game";
+import { HAUNTED_LETTER_KEY } from "@/lib/i18n";
+import { getDict } from "@/lib/locale";
+import { loftOfUser, loftView, resolveDueFlights } from "@/lib/world";
 
 export const dynamic = "force-dynamic";
 
-const KIND_STAMP: Record<string, { text: string; cls: string }> = {
-  letter: { text: "Carta", cls: "tox" },
-  stray: { text: "Paloma extraviada", cls: "" },
-  ghost: { text: "Paloma fantasma", cls: "tox" },
-  raven: { text: "La dejó un cuervo", cls: "pum" },
-};
+const STAMP_CLASS: Record<string, string> = { letter: "tox", stray: "", ghost: "tox", raven: "pum" };
 
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const params = await searchParams;
+  const { t, locale } = await getDict();
   const userId = await currentUserId();
   const db = await getDb();
   const loft = userId ? await loftOfUser(db, userId) : undefined;
@@ -27,15 +25,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   if (!loft) {
     return (
       <div className="center">
-        <Title />
-        <p className="sub">Correo por palomas. Una paloma solo vuela a casa.</p>
+        <Title t={t} />
+        <p className="sub">{t.tagline}</p>
         {params.nota && <div className="note">{params.nota}</div>}
         <div className="panel tox">
-          <div className="lbl">Abre tu palomar</div>
-          <NewLoftForm />
+          <div className="lbl">{t.openLoft}</div>
+          <NewLoftForm t={t} locale={locale} />
         </div>
         <p className="muted" style={{ marginTop: 16 }}>
-          ¿Ya tenías uno? <a href="/restaurar">Vuelve con tu sello</a>.
+          {t.haveOne} <a href="/restaurar">{t.restoreLink}</a>.
         </p>
       </div>
     );
@@ -47,9 +45,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const h = await headers();
   const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host") ?? "localhost"}`;
   const now = new Date();
-  const moon = moonName(SunCalc.getMoonIllumination(now).phase);
+  const moon = t.moon[moonIndex(SunCalc.getMoonIllumination(now).phase)];
   const night = isNight(loft.lon, now);
-  const city = cityByCode(loft.city);
+
+  // Lofts with no owner (the haunted one) are shown in the reader's language.
+  type L = { name: string; userId: string | null; city: string } | null | undefined;
+  const nameOf = (l: L) => (!l ? t.deadLoft : l.userId === null ? t.hauntedName : l.name);
   const ringOf = (homeLoftId: string, id: string) => ring(v.lofts.get(homeLoftId)?.city ?? loft.city, id);
   const nextArrival = [...v.outgoing.map((o) => o.flight.arrivesAt), ...v.incoming.map((i) => i.arrivesAt)].sort((a, b) => +a - +b)[0];
   const unread = v.inbox.filter((l) => !l.letter.readAt).length;
@@ -57,35 +58,37 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   return (
     <>
       <AutoRefresh at={nextArrival?.toISOString()} />
-      <Title />
+      <Title t={t} />
       <p className="sub">
-        {loft.name} · {city?.name ?? loft.city} · {moon} · {night ? <b>noche cerrada</b> : "de día"}
+        {loft.name} · {cityName(loft.city, locale)} · {moon} · {night ? <b>{t.night}</b> : t.day}
       </p>
 
       {params.nota && <div className="note">{params.nota}</div>}
 
       {seal && (
         <div className="panel pum" style={{ marginBottom: 18 }}>
-          <div className="lbl">El sello de tu palomar</div>
+          <div className="lbl">{t.sealTitle}</div>
           <div className="seal">{seal}</div>
-          <p className="muted">Guárdalo. Es la única forma de volver si pierdes este navegador. No lo volveremos a mostrar.</p>
+          <p className="muted">{t.sealSave}</p>
           <form action={dismissSealAction}>
-            <button className="go">Ya lo guardé</button>
+            <button className="go">{t.sealDone}</button>
           </form>
         </div>
       )}
 
       {params.regalo && (
         <div className="panel tox" style={{ marginBottom: 18 }}>
-          <div className="lbl">Paloma enjaulada para regalar</div>
-          <p className="muted">Comparte este enlace. Quien lo abra recibe la paloma y podrá escribirte.</p>
-          <code className="link">{origin}/regalo/{params.regalo}</code>
+          <div className="lbl">{t.giftTitle}</div>
+          <p className="muted">{t.giftShare}</p>
+          <code className="link">
+            {origin}/regalo/{params.regalo}
+          </code>
         </div>
       )}
 
       <div className="grid">
         <section className="panel">
-          <div className="lbl">En tu palomar</div>
+          <div className="lbl">{t.inLoft}</div>
           <div className="nests">
             {v.here.map((p) => {
               const mine = p.homeLoftId === loft.id;
@@ -97,42 +100,44 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                   <div>{p.name}</div>
                   <small className="ring">{ringOf(p.homeLoftId, p.id)}</small>
                   <small>
-                    {mine ? "nació aquí" : p.state === "stray" ? `extraviada · casa: ${home?.name ?? "¿?"}` : `de ${home?.name ?? "¿?"} · ${cityLabel(home?.city ?? "")}`}
+                    {mine
+                      ? t.bornHere
+                      : p.state === "stray"
+                        ? t.strayHome(nameOf(home))
+                        : t.fromLoft(nameOf(home), cityName(home?.city ?? "", locale))}
                   </small>
 
                   {mine && (
                     <form action={giftAction}>
                       <input type="hidden" name="pigeon" value={p.id} />
-                      <button>Regalar</button>
+                      <button>{t.gift}</button>
                     </form>
                   )}
 
                   {!mine && (
                     <form action={sendAction}>
                       <input type="hidden" name="pigeon" value={p.id} />
-                      <textarea name="message" maxLength={MESSAGE_MAX} placeholder={`Escribe a ${home?.name ?? "su casa"}…`} />
-                      <button className="go">{p.state === "stray" ? "Soltar con mensaje" : "Enviar"}</button>
+                      <textarea name="message" maxLength={MESSAGE_MAX} placeholder={t.writeTo(home ? nameOf(home) : t.itsHome)} />
+                      <button className="go">{p.state === "stray" ? t.releaseWithMsg : t.send}</button>
                     </form>
                   )}
 
                   {p.state === "stray" && (
                     <form action={careAction}>
                       <input type="hidden" name="pigeon" value={p.id} />
-                      <button>
-                        Cuidarla ({p.care}/{ADOPT_CARE})
-                      </button>
+                      <button>{t.care(p.care, ADOPT_CARE)}</button>
                     </form>
                   )}
                 </div>
               );
             })}
-            {v.here.length === 0 && <p className="muted">El palomar está vacío. Algo rasca la puerta.</p>}
+            {v.here.length === 0 && <p className="muted">{t.emptyLoft}</p>}
           </div>
 
           {v.openGifts.length > 0 && (
             <>
               <div className="lbl" style={{ marginTop: 18 }}>
-                Enjauladas para regalar
+                {t.caged}
               </div>
               {v.openGifts.map((g) => (
                 <div key={g.code} className="row" style={{ marginBottom: 8 }}>
@@ -141,7 +146,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                   </code>
                   <form action={cancelGiftAction}>
                     <input type="hidden" name="code" value={g.code} />
-                    <button>Cancelar</button>
+                    <button>{t.cancel}</button>
                   </form>
                 </div>
               ))}
@@ -151,17 +156,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           {v.away.length > 0 && (
             <>
               <div className="lbl" style={{ marginTop: 18 }}>
-                Tus palomas en otros palomares
+                {t.awayTitle}
               </div>
               <ul className="muted" style={{ margin: 0, paddingLeft: 18 }}>
                 {v.away.map((p) => (
                   <li key={p.id}>
                     {p.name}:{" "}
                     {p.state === "flying"
-                      ? "volando"
+                      ? t.flying
                       : p.state === "gifted"
-                        ? "en una jaula, esperando dueño"
-                        : `con ${v.lofts.get(p.currentLoftId ?? "")?.name ?? "alguien"}`}
+                        ? t.inCage
+                        : t.withLoft(v.lofts.get(p.currentLoftId ?? "")?.name ?? t.someone)}
                   </li>
                 ))}
               </ul>
@@ -171,22 +176,23 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
 
         <section className="panel pum">
           <div className="lbl">
-            Cartas {unread > 0 ? `· ${unread} sin leer` : ""}
+            {t.letters} {unread > 0 ? `· ${t.unread(unread)}` : ""}
           </div>
-          {v.inbox.length === 0 && <p className="muted">Nadie te ha escrito aún. Regala una paloma para que puedan hacerlo.</p>}
+          {v.inbox.length === 0 && <p className="muted">{t.noLetters}</p>}
           {v.inbox.map(({ letter, from }) => {
-            const stamp = KIND_STAMP[letter.kind] ?? KIND_STAMP.letter;
+            const kind = (letter.kind in t.stamp ? letter.kind : "letter") as keyof typeof t.stamp;
+            const body = letter.body === HAUNTED_LETTER_KEY ? t.hauntedLetter : letter.body;
             return (
               <div key={letter.id} className={`letter ${letter.readAt ? "" : "unread"}`}>
-                <span className={`stamp ${stamp.cls}`}>{stamp.text}</span>
-                <div className="body">«{letter.body || "…"}»</div>
+                <span className={`stamp ${STAMP_CLASS[kind]}`}>{t.stamp[kind]}</span>
+                <div className="body">«{body || "…"}»</div>
                 <div className="meta">
-                  {letter.kind === "raven" ? "remitente desconocido" : `de ${from?.name ?? "un palomar que ya no existe"}`} · {letter.createdAt.toLocaleString("es")}
+                  {letter.kind === "raven" ? t.unknownSender : t.fromSender(nameOf(from))} · {letter.createdAt.toLocaleString(locale)}
                 </div>
                 {!letter.readAt && (
                   <form action={readAction} style={{ marginTop: 6 }}>
                     <input type="hidden" name="letter" value={letter.id} />
-                    <button>Marcar leída</button>
+                    <button>{t.markRead}</button>
                   </form>
                 )}
               </div>
@@ -196,23 +202,24 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
       </div>
 
       <section className="panel tox" style={{ marginTop: 18 }}>
-        <div className="lbl">En el aire</div>
-        {v.outgoing.length === 0 && v.incoming.length === 0 && <p className="muted">El cielo está quieto.</p>}
+        <div className="lbl">{t.inAir}</div>
+        {v.outgoing.length === 0 && v.incoming.length === 0 && <p className="muted">{t.skyStill}</p>}
         {v.outgoing.map(({ flight, pigeon, to }) => (
           <FlightTrack
             key={flight.id}
             from={loft.name}
-            to={to.name}
+            to={nameOf(to)}
             departed={flight.departedAt.toISOString()}
             arrives={flight.arrivesAt.toISOString()}
-            label={`${pigeon.name} → ${to.name}`}
+            label={`${pigeon.name} → ${nameOf(to)}`}
+            arriving={t.arriving}
           />
         ))}
-        {v.incoming.length > 0 && <p className="muted">Algo se acerca a tu palomar… ({v.incoming.length})</p>}
+        {v.incoming.length > 0 && <p className="muted">{t.approaching(v.incoming.length)}</p>}
       </section>
 
       <form action={forgetAction} style={{ marginTop: 28 }}>
-        <button title="Necesitarás tu sello para volver">Olvidar este navegador</button>
+        <button title={t.forgetTitle}>{t.forget}</button>
       </form>
     </>
   );

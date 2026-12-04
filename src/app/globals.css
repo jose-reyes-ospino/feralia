@@ -87,3 +87,7 @@ label { font-size: 11px; color: var(--soft); display: grid; gap: 5px; }
 code.link { display: block; word-break: break-all; background: #05010a; border: 1px dashed var(--tox); padding: 8px; border-radius: 6px; color: var(--tox); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+.lang { position: absolute; top: 14px; right: 18px; display: flex; gap: 4px; z-index: 60; }
+.lang button { padding: 3px 8px; font-size: 11px; border-width: 1px; }
+.lang button.on { border-color: var(--tox); color: var(--tox); box-shadow: 0 0 8px rgba(57,255,20,.5); }

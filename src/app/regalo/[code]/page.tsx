@@ -1,13 +1,16 @@
 import { claimGiftAction } from "../../actions";
 import { NewLoftForm, Pigeon, Title } from "../../components";
 import { currentUserId } from "@/lib/auth";
+import { cityName } from "@/lib/cities";
 import { getDb } from "@/lib/db";
-import { cityLabel, getGift, loftOfUser } from "@/lib/world";
+import { getDict } from "@/lib/locale";
+import { getGift, loftOfUser } from "@/lib/world";
 
 export const dynamic = "force-dynamic";
 
 export default async function Gift({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
+  const { t, locale } = await getDict();
   const db = await getDb();
   const gift = await getGift(db, code);
   const userId = await currentUserId();
@@ -16,11 +19,13 @@ export default async function Gift({ params }: { params: Promise<{ code: string 
   if (!gift || gift.gift.claimedBy) {
     return (
       <div className="center">
-        <Title />
+        <Title t={t} />
         <div className="panel blood">
-          <div className="lbl">Jaula vacía</div>
-          <p>Esta paloma ya encontró dueño, o nunca existió.</p>
-          <a className="btn" href="/">Ir a mi palomar</a>
+          <div className="lbl">{t.emptyCage}</div>
+          <p>{t.emptyCageText}</p>
+          <a className="btn" href="/">
+            {t.goLoft}
+          </a>
         </div>
       </div>
     );
@@ -29,28 +34,26 @@ export default async function Gift({ params }: { params: Promise<{ code: string 
   const own = loft?.id === gift.from.id;
   return (
     <div className="center">
-      <Title />
-      <p className="sub">Te regalan una paloma</p>
+      <Title t={t} />
+      <p className="sub">{t.giftedSub}</p>
       <div className="panel tox stack">
         <div className="nest" style={{ maxWidth: 200, margin: "0 auto" }}>
           <Pigeon />
           <div>{gift.pigeon.name}</div>
-          <small>
-            de {gift.from.name} · {cityLabel(gift.from.city)}
-          </small>
+          <small>{t.fromLoft(gift.from.name, cityName(gift.from.city, locale))}</small>
         </div>
-        <p className="muted">Con ella podrás escribir a {gift.from.name}. Cuando la sueltes, volará a su casa con tu carta.</p>
+        <p className="muted">{t.giftExplain(gift.from.name)}</p>
         {own ? (
-          <p className="muted">Es tu propia paloma. Comparte el enlace con otra persona.</p>
+          <p className="muted">{t.ownGift}</p>
         ) : loft ? (
           <form action={claimGiftAction}>
             <input type="hidden" name="code" value={code} />
-            <button className="go">Llevarla a mi palomar</button>
+            <button className="go">{t.takeIt}</button>
           </form>
         ) : (
           <>
-            <div className="lbl">Primero, abre tu palomar</div>
-            <NewLoftForm gift={code} />
+            <div className="lbl">{t.firstOpen}</div>
+            <NewLoftForm t={t} locale={locale} gift={code} />
           </>
         )}
       </div>
