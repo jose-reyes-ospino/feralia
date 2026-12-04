@@ -75,6 +75,39 @@ export function moonIndex(phase: number): number {
   return Math.round(phase * 8) % 8;
 }
 
+/** Nests open in tiers as the flock grows. The last tier is the most pigeons a loft can have. */
+export const NEST_TIERS = [6, 9, 12] as const;
+export const MAX_PIGEONS = NEST_TIERS[NEST_TIERS.length - 1];
+
+/** Hours between hatchings, from HATCH_HOURS (default 8). Divided by TIME_SCALE like flights. */
+export function hatchHours(): number {
+  const n = Number(process.env.HATCH_HOURS ?? 8);
+  return Number.isFinite(n) && n > 0 ? n : 8;
+}
+
+/** Level and open nests for a loft whose flock (pigeons whose home it is) has `flock` birds. */
+export function loftLevel(flock: number): { level: number; nests: number; full: boolean } {
+  const i = NEST_TIERS.findIndex((t) => flock < t);
+  if (i === -1) return { level: NEST_TIERS.length, nests: MAX_PIGEONS, full: true };
+  return { level: i + 1, nests: NEST_TIERS[i], full: false };
+}
+
+/**
+ * Eggs that hatched between `lastHatchAt` and `now`. One egg every `hours / scale`,
+ * never more than `room`. `nextAt` is when the next egg hatches (null when there is no room left).
+ */
+export function hatchesDue(lastHatchAt: Date, now: Date, hours: number, scale: number, room: number): { count: number; nextAt: Date | null; newLast: Date } {
+  const step = Math.max(1000, (hours * 3_600_000) / scale);
+  const elapsed = Math.max(0, now.getTime() - lastHatchAt.getTime());
+  const count = Math.max(0, Math.min(room, Math.floor(elapsed / step)));
+  const newLast = count === room ? now : new Date(lastHatchAt.getTime() + count * step);
+  const roomLeft = room - count;
+  return { count, nextAt: roomLeft > 0 ? new Date(newLast.getTime() + step) : null, newLast };
+}
+
+/** Full moon window, from SunCalc's phase (0 new, 0.5 full). */
+export const isFullMoon = (phase: number) => phase >= 0.45 && phase <= 0.55;
+
 export const PIGEON_NAMES = [
   "Ceniza", "Pluma", "Hollín", "Eco", "Brisa", "Niebla", "Carbón", "Vela", "Susurro", "Cripta",
   "Lirio", "Sombra", "Bruma", "Ámbar", "Musgo", "Polilla", "Farol", "Grava", "Escarcha", "Tizón",

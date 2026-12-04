@@ -7,11 +7,15 @@ inclusion: always
 A spooky, multiplayer carrier-pigeon post for Kiroween 2026 (Resurrection category: pigeon post is a dead technology).
 
 ## The one rule
-A pigeon only flies to its home loft. Every feature follows from this.
+A pigeon always comes back home. Every feature follows from this.
 
-- To write to someone, you need a pigeon born in their loft.
-- Giving away a pigeon born in your loft is giving someone your address.
-- When a pigeon delivers, it is back home; the sender must be given another one.
+- You send your own pigeons out: to a friend, into the fog, or as a gift.
+- Whoever has your pigeon can write to you: it flies home carrying their letter.
+- More pigeons means more friends you can write to at once, so the flock grows over time (eggs hatch).
+- Pigeons are painted by their owner; friends see them exactly like that when they land.
+
+## Look and feel
+Cozy spooky: a warm house at dusk with its dovecote, candlelit windows, fog, fireflies. One scene is the whole home screen. No neon.
 
 ## Spooky layer
 - Strays: lost pigeons land in a stranger's loft carrying someone else's letter.

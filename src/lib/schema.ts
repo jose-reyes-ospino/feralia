@@ -1,4 +1,4 @@
-import { boolean, doublePrecision, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -24,6 +24,10 @@ export const lofts = pgTable("lofts", {
   city: text("city").notNull(),
   lat: doublePrecision("lat").notNull(),
   lon: doublePrecision("lon").notNull(),
+  /** When the last egg hatched; eggs hatch lazily from here (see hatchesDue). */
+  lastHatchAt: ts("last_hatch_at").notNull().defaultNow(),
+  /** Earned by adopting a stray under a full moon. */
+  ghostUnlocked: boolean("ghost_unlocked").notNull().default(false),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -44,6 +48,8 @@ export const pigeons = pgTable("pigeons", {
   care: integer("care").notNull().default(0),
   lastCareAt: ts("last_care_at"),
   ghost: boolean("ghost").notNull().default(false),
+  /** An Appearance (src/lib/appearance.ts). Always validated before it is written. */
+  appearance: jsonb("appearance"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -234,6 +240,9 @@ CREATE TABLE IF NOT EXISTS reports (
   UNIQUE (reporter_loft_id, reported_loft_id)
 );
 CREATE INDEX IF NOT EXISTS reports_reported_idx ON reports(reported_loft_id);
+ALTER TABLE pigeons ADD COLUMN IF NOT EXISTS appearance jsonb;
+ALTER TABLE lofts ADD COLUMN IF NOT EXISTS last_hatch_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE lofts ADD COLUMN IF NOT EXISTS ghost_unlocked boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS app_meta (
   key text PRIMARY KEY,
   value text NOT NULL

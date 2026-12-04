@@ -19,7 +19,8 @@ export function fromAcceptLanguage(header: string | null | undefined): Locale {
 
 export type ErrKey =
   | "notInLoft" | "alreadyHome" | "cantFly" | "loftGone" | "noStray" | "resting"
-  | "giftOnlyOwn" | "giftGone" | "giftClaimedOrOwn" | "cantBlock" | "invalid" | "tooMany" | "needMessage" | "noOneOut";
+  | "giftOnlyOwn" | "giftGone" | "giftClaimedOrOwn" | "cantBlock" | "invalid" | "tooMany" | "needMessage" | "noOneOut"
+  | "badLook" | "lockedLook" | "notFriend";
 
 const en = {
   title: ["The", "Haunted Loft"],
@@ -119,6 +120,8 @@ const en = {
     reported: "Reported and blocked. Thank you.",
     unblocked: "Unblocked.",
     fogReleased: "It vanished into the fog. Someone, somewhere, will find it.",
+    painted: "Freshly painted. Your friends will see it like this.",
+    sentToFriend: "It's on its way. Your friend will reply with it.",
   },
   err: {
     notInLoft: "That pigeon is not in your loft.",
@@ -135,6 +138,9 @@ const en = {
     tooMany: "Too many new lofts from here. Try again in an hour.",
     needMessage: "Write something for it to carry.",
     noOneOut: "There are no other lofts out there yet. Give a pigeon to a friend.",
+    badLook: "That look doesn't exist.",
+    lockedLook: "That plumage is still locked.",
+    notFriend: "You can only send pigeons to friends' lofts.",
   } satisfies Record<ErrKey, string>,
   moon: ["new moon", "waxing crescent", "first quarter", "waxing gibbous", "full moon", "waning gibbous", "last quarter", "waning crescent"],
   hauntedName: "The Loft on the Hill",
@@ -241,6 +247,8 @@ const es: Dict = {
     reported: "Denunciado y bloqueado. Gracias.",
     unblocked: "Desbloqueado.",
     fogReleased: "Desapareció en la niebla. Alguien, en algún lugar, la encontrará.",
+    painted: "Recién pintada. Tus amigos la verán así.",
+    sentToFriend: "Va en camino. Tu amigo te responderá con ella.",
   },
   err: {
     notInLoft: "Esa paloma no está en tu palomar.",
@@ -257,6 +265,9 @@ const es: Dict = {
     tooMany: "Demasiados palomares nuevos desde aquí. Prueba en una hora.",
     needMessage: "Escribe algo para que lo lleve.",
     noOneOut: "Aún no hay otros palomares. Regálale una paloma a alguien.",
+    badLook: "Ese aspecto no existe.",
+    lockedLook: "Ese plumaje todavía está bloqueado.",
+    notFriend: "Solo puedes enviar palomas a palomares de amigos.",
   },
   moon: ["luna nueva", "luna creciente", "cuarto creciente", "gibosa creciente", "luna llena", "gibosa menguante", "cuarto menguante", "luna menguante"],
   hauntedName: "El Palomar de la Colina",
@@ -361,6 +372,8 @@ const pt: Dict = {
     reported: "Denunciado e bloqueado. Obrigado.",
     unblocked: "Desbloqueado.",
     fogReleased: "Sumiu na névoa. Alguém, em algum lugar, vai encontrá-lo.",
+    painted: "Recém-pintado. Seus amigos o verão assim.",
+    sentToFriend: "Está a caminho. Seu amigo responderá com ele.",
   },
   err: {
     notInLoft: "Esse pombo não está no seu pombal.",
@@ -377,6 +390,9 @@ const pt: Dict = {
     tooMany: "Pombais novos demais daqui. Tente em uma hora.",
     needMessage: "Escreva algo para ele levar.",
     noOneOut: "Ainda não há outros pombais. Presenteie um pombo a alguém.",
+    badLook: "Essa aparência não existe.",
+    lockedLook: "Essa plumagem ainda está bloqueada.",
+    notFriend: "Você só pode enviar pombos a pombais de amigos.",
   },
   moon: ["lua nova", "lua crescente", "quarto crescente", "gibosa crescente", "lua cheia", "gibosa minguante", "quarto minguante", "lua minguante"],
   hauntedName: "O Pombal da Colina",
