@@ -118,6 +118,18 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         </div>
       )}
 
+      {v.openGifts.length > 0 && (
+        <div className="panel tox" style={{ marginBottom: 14 }}>
+          <div className="lbl">{t.giftTitle}</div>
+          <p className="muted">{t.giftShare}</p>
+          {v.openGifts.map((g) => (
+            <code className="link" key={g.code} style={{ display: "block", marginTop: 6 }}>
+              {origin}/regalo/{g.code}
+            </code>
+          ))}
+        </div>
+      )}
+
       <HouseScene
         locale={locale}
         loftName={loft.name}

@@ -145,6 +145,14 @@ export function HouseScene(props: HouseSceneProps) {
   const full = growth.flock >= growth.nests;
 
   const selected = open?.kind === "pigeon" ? pigeons.find((p) => p.id === open.id) ?? null : null;
+  // After an action (gift, fog, send) the pigeon leaves the loft; a server-action re-render keeps this
+  // client state, so close the popover once the pigeon it pointed at is gone instead of showing it empty.
+  useEffect(() => {
+    if (open?.kind === "pigeon" && !selected) {
+      setOpen(null);
+      setMode(null);
+    }
+  }, [open, selected]);
   const pos = (x: number, y: number) => ({ left: `${Math.min(88, Math.max(12, (x / 800) * 100))}%`, top: `${(y / 500) * 100}%` });
   let popAt = { x: 400, y: 250 };
   if (selected) {
