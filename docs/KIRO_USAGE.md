@@ -29,8 +29,16 @@ Compared with pure vibe coding, the spec stopped rules from drifting. "A pigeon 
 
 **It caught a real bug the unit tests missed.** Our first generator never produced text long enough to hit the 140-character cap; after making it build long, word-and-space text, fast-check found a message whose cut at 140 left a trailing space, so cleaning it twice gave a different result. The fix is one `trimEnd()` in `cleanMessage`.
 
+## Parallel subagents (Kiro Crew)
+The cozy-house rebuild was split into three workstreams that ran at the same time, each in its own git worktree so they never touched each other's files:
+- **A — server** (this session): hatching, painting, friends, send-to-a-friend, the ghost unlock, loft-view data.
+- **B — UI** (a `kirocrew-worker` subagent): the one-scene house, the painter and the two-half arrival view, plus the three-language strings.
+- **C — tests** (a second `kirocrew-worker` subagent): property tests for appearance and growth, and PGlite integration tests for the server.
+
+The key to parallelising safely was committing the **contracts first** (`src/lib/appearance.ts`, the growth helpers in `game.ts`, the new columns, the error and note keys) and giving each workstream a written file ownership list in `.kiro/specs/cozy-house/`. The test subagent wrote its integration tests against the server signatures while the server itself was still stubbed, so the tests were ready the moment the implementation landed. Final result: 96 tests pass, type check clean, production build clean.
+
 ## Agent hooks, MCP, custom agents, Kiro powers
-Not used in this project. We chose to spend the time on specs, steering and tests.
+No agent hooks, MCP servers or Kiro powers in this project. We spent the time on spec-driven development, steering, property-based testing and parallel subagents instead.
 
 ## Verification Kiro ran itself
 TypeScript strict, 27 Vitest tests (unit, property-based, and integration tests on an embedded Postgres), `next build`, form walkthroughs over real HTTP, a headless-Chrome check of the city picker under the production CSP, and `npm audit` (0 vulnerabilities).
