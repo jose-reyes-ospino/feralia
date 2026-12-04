@@ -23,7 +23,7 @@ export type ErrKey =
   | "badLook" | "lockedLook" | "notFriend";
 
 const en = {
-  title: ["The", "Haunted Loft"],
+  title: ["Fer", "alia"],
   description: "Carrier-pigeon mail, with ghosts. A pigeon only flies home.",
   tagline: "Pigeon post. A pigeon only flies home.",
   openLoft: "Open your loft",
@@ -202,7 +202,7 @@ const en = {
 type Dict = typeof en;
 
 const es: Dict = {
-  title: ["El Palomar", "Maldito"],
+  title: ["Fer", "alia"],
   description: "Correo por palomas mensajeras, con fantasmas. Una paloma solo vuela a casa.",
   tagline: "Correo por palomas. Una paloma solo vuela a casa.",
   openLoft: "Abre tu palomar",
@@ -379,7 +379,7 @@ const es: Dict = {
 };
 
 const pt: Dict = {
-  title: ["O Pombal", "Maldito"],
+  title: ["Fer", "alia"],
   description: "Correio por pombos-correio, com fantasmas. Um pombo só voa para casa.",
   tagline: "Correio por pombos. Um pombo só voa para casa.",
   openLoft: "Abra o seu pombal",

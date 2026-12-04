@@ -2,7 +2,7 @@
 inclusion: always
 ---
 
-# Product: El Palomar Maldito
+# Product: Feralia
 
 A spooky, multiplayer carrier-pigeon post for Kiroween 2026 (Resurrection category: pigeon post is a dead technology).
 

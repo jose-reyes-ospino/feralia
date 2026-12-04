@@ -1,9 +1,9 @@
 {
-  "name": "El Palomar Maldito",
-  "short_name": "Palomar",
+  "name": "Feralia",
+  "short_name": "Feralia",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#05010a",
-  "theme_color": "#05010a",
+  "background_color": "#1a1222",
+  "theme_color": "#1a1222",
   "lang": "es"
 }

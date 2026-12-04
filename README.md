@@ -1,4 +1,4 @@
-# El Palomar Maldito 🕯️🐦
+# Feralia 🕯️🐦
 
 A spooky, multiplayer carrier-pigeon post in English, Spanish and Portuguese. Built for **Kiroween 2026** (category: Resurrection).
 

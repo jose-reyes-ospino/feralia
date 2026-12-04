@@ -1,6 +1,6 @@
 # How Kiro was used
 
-El Palomar Maldito was built on 4 December 2026, inside the Kiroween 2026 Submission Period, in conversation with the Kiro agent running in **Kiro Crew** (the dashboard). This page answers the questions in the Official Rules and only describes what actually happened.
+Feralia was built on 4 December 2026, inside the Kiroween 2026 Submission Period, in conversation with the Kiro agent running in **Kiro Crew** (the dashboard). This page answers the questions in the Official Rules and only describes what actually happened.
 
 ## Kiro IDE, CLI, Web, Crew
 Everything was done in one Kiro Crew chat session. Crew mattered in three ways:
