@@ -141,6 +141,28 @@ export async function fogAction(form: FormData) {
   });
 }
 
+/** Fields: pigeon (uuid), plumage, pattern, neck, scarf, ring. Values are checked against the allowlists. */
+export async function paintAction(form: FormData) {
+  const { db, loft } = await myLoft();
+  const pigeon = uuid(form, "pigeon");
+  const raw = Object.fromEntries(["plumage", "pattern", "neck", "scarf", "ring"].map((k) => [k, str(form, k, 20)]));
+  await play(async () => {
+    await world.paintPigeon(db, loft, pigeon, raw);
+    return "painted";
+  });
+}
+
+/** Fields: pigeon (uuid), friend (loft uuid), message. */
+export async function sendToFriendAction(form: FormData) {
+  const { db, loft } = await myLoft();
+  const pigeon = uuid(form, "pigeon");
+  const friend = uuid(form, "friend");
+  await play(async () => {
+    await world.sendToFriend(db, loft, pigeon, friend, cleanMessage(form.get("message")));
+    return "sentToFriend";
+  });
+}
+
 export async function careAction(form: FormData) {
   const { db, loft } = await myLoft();
   const pigeon = uuid(form, "pigeon");

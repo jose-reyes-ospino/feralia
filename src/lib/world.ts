@@ -207,6 +207,34 @@ export async function releaseToFog(db: DB, loft: Loft, pigeonId: string, message
   return { arrivesAt };
 }
 
+// ---- Cozy house contracts (spec: .kiro/specs/cozy-house/design.md). Bodies are filled in by workstream A. ----
+
+/** Hatches every egg that is due for this loft. Returns how many hatched. */
+export async function hatchEggs(_db: DB, _loft: Loft, _now = new Date()): Promise<number> {
+  throw new Error("hatchEggs: not implemented yet");
+}
+
+/** Paints a pigeon born in this loft that is at home. `raw` is untrusted form data. */
+export async function paintPigeon(_db: DB, _loft: Loft, _pigeonId: string, _raw: unknown): Promise<void> {
+  throw new Error("paintPigeon: not implemented yet");
+}
+
+export interface Friend {
+  id: string;
+  name: string;
+  city: string;
+}
+
+/** Lofts linked to this one (R3.1). Never the haunted loft, never a blocked loft. */
+export async function friendsOf(_db: DB, _loft: Loft): Promise<Friend[]> {
+  throw new Error("friendsOf: not implemented yet");
+}
+
+/** Sends one of this loft's pigeons, at home, to a friend's loft with a letter. */
+export async function sendToFriend(_db: DB, _loft: Loft, _pigeonId: string, _friendId: string, _message: string): Promise<{ arrivesAt: Date }> {
+  throw new Error("sendToFriend: not implemented yet");
+}
+
 /** Caring for a stray. Enough care and it forgets its old home. */
 export async function careForStray(db: DB, loft: Loft, pigeonId: string): Promise<"cared" | "adopted"> {
   const [p] = await db.select().from(pigeons).where(and(eq(pigeons.id, pigeonId), eq(pigeons.currentLoftId, loft.id), eq(pigeons.state, "stray"))).limit(1);
