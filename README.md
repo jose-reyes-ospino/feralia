@@ -29,7 +29,7 @@ Any Node host. On Vercel: set `DATABASE_URL` (e.g. Neon), `SECRET` (long random 
 - Anonymous accounts: random key in an HttpOnly cookie (hash stored), seal phrase stored as HMAC, rate-limited restore.
 
 ## Built with Kiro
-Specs and steering live in [`.kiro/`](.kiro): requirements, design and tasks for the pigeon post, plus product, tech and structure steering.
+Specs and steering live in [`.kiro/`](.kiro): requirements, design and tasks for the pigeon post, plus product, tech and structure steering. The full write-up is in [`docs/KIRO_USAGE.md`](docs/KIRO_USAGE.md).
 
 ## Safety and security
 - **Block** a sender from any letter: you never receive their letters again. **Report** also blocks, and keeps a copy for review.
