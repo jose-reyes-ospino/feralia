@@ -1,14 +1,17 @@
 import crypto from "node:crypto";
-import { and, eq, gt, sql } from "drizzle-orm";
+import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
 import { getDb, type DB } from "./db";
-import { authTokens, restoreAttempts, users } from "./schema";
+import { authTokens, rateEvents, users } from "./schema";
 import { PHRASE_WORDS } from "./words";
 
 export const KEY_COOKIE = "palomar_llave";
 export const SEAL_COOKIE = "palomar_sello";
 const KEY_MAX_AGE = 400 * 24 * 60 * 60; // Chrome caps cookies at 400 days.
 const RESTORE_LIMIT_PER_HOUR = 5;
+export const CREATE_LIMIT_PER_HOUR = 5;
+/** 8 words from ~190: about 60 bits. Long enough that guessing is hopeless. */
+export const SEAL_WORDS = 8;
 
 export const sha256 = (s: string) => crypto.createHash("sha256").update(s).digest("hex");
 
@@ -33,7 +36,7 @@ export function normalizePhrase(p: string): string {
 export const phraseHash = (p: string) => crypto.createHmac("sha256", pepper()).update(normalizePhrase(p)).digest("hex");
 
 export function newPhrase(): string {
-  return Array.from({ length: 6 }, () => PHRASE_WORDS[crypto.randomInt(PHRASE_WORDS.length)]).join(" ");
+  return Array.from({ length: SEAL_WORDS }, () => PHRASE_WORDS[crypto.randomInt(PHRASE_WORDS.length)]).join(" ");
 }
 
 const cookieBase = () => ({
@@ -75,24 +78,37 @@ export async function createUser(db: DB): Promise<{ userId: string; phrase: stri
   throw new Error("could not create a unique recovery phrase");
 }
 
-async function clientIp(): Promise<string> {
+/**
+ * The caller's IP. On Vercel both headers are set by the platform and cannot be spoofed;
+ * behind another proxy, make sure it overwrites them.
+ */
+export async function clientIp(): Promise<string> {
   const h = await headers();
-  return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "local";
+  return (h.get("x-real-ip") || h.get("x-forwarded-for")?.split(",")[0] || "local").trim().slice(0, 64);
+}
+
+/** Counts this IP's recent `kind` actions. Returns false once the limit is reached. */
+export async function rateLimit(kind: string, limit: number, windowMs: number): Promise<boolean> {
+  const db = await getDb();
+  const ip = await clientIp();
+  const since = new Date(Date.now() - windowMs);
+  const [{ n }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(rateEvents)
+    .where(and(eq(rateEvents.kind, kind), eq(rateEvents.ip, ip), gt(rateEvents.at, since)));
+  if (n >= limit) return false;
+  await db.insert(rateEvents).values({ kind, ip });
+  // Keep the table small.
+  if (Math.random() < 0.05) await db.delete(rateEvents).where(lt(rateEvents.at, new Date(Date.now() - 24 * 60 * 60 * 1000)));
+  return true;
 }
 
 export type RestoreResult = "ok" | "wrong" | "limited";
 
 /** Recovery: a matching phrase gets a new key, and every old key is revoked. */
 export async function restoreWithPhrase(phrase: string): Promise<RestoreResult> {
+  if (!(await rateLimit("restore", RESTORE_LIMIT_PER_HOUR, 60 * 60 * 1000))) return "limited";
   const db = await getDb();
-  const ip = await clientIp();
-  const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
-  const [{ n }] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(restoreAttempts)
-    .where(and(eq(restoreAttempts.ip, ip), gt(restoreAttempts.at, hourAgo)));
-  if (n >= RESTORE_LIMIT_PER_HOUR) return "limited";
-  await db.insert(restoreAttempts).values({ ip });
 
   const [user] = await db.select().from(users).where(eq(users.recoveryHash, phraseHash(phrase))).limit(1);
   if (!user) return "wrong";

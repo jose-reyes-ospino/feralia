@@ -26,5 +26,17 @@ The client only shows countdowns and calls `router.refresh()` when one reaches z
 - City only. Messages capped and stripped of control characters. React escapes all text.
 - Incoming flights are not revealed until they land.
 
+## Block and report
+- `blocks(blocker, blocked)`: letters from a blocked loft are dropped at delivery and hidden in the inbox.
+- `reports`: one per (reporter, reported), keeps the letter text, also blocks.
+- A loft reported by `SILENCE_AFTER_REPORTS` (3) distinct lofts is silenced: `canDeliver` drops its letters for everyone.
+- The haunted loft and your own letters cannot be blocked. The blocked list shows dates, not names, so a raven letter keeps its secret.
+
+## Hardening
+- UUID check on every id from a form; guarded `UPDATE ... RETURNING` for every pigeon move (send, gift, cancel, care).
+- Notes are keys, not text. `?regalo=` must match the gift code format. Locale redirect only to same-site paths.
+- Per-IP limits in `rate_events`: restore 5/h, create 5/h. In-memory 120/min on `/api/cities`.
+- Production headers in `next.config.ts` (CSP, frame-ancestors none, HSTS). Dev skips them so the preview and hot reload work.
+
 ## Out of scope for the hackathon
-Passkeys, QR transfer, web push, weather from Open-Meteo, block/report, moderation.
+Passkeys, QR transfer, web push, weather from Open-Meteo, CAPTCHA on sign-up, a review screen for reports.

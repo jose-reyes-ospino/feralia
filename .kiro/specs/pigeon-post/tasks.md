@@ -12,4 +12,6 @@
 - [x] 10. Loft screen, restore screen, gift screen in the neon-spooky style
 - [ ] 11. Deploy to Vercel with Neon
 - [ ] 12. Visual polish pass (animations, sound)
-- [ ] 13. Block and report; passkeys; QR transfer; web push
+- [x] 13. Block and report; silencing after 3 reports
+- [x] 14. Security pass: UUID checks, race guards, note keys, rate limits, headers, 8-word seal
+- [ ] 15. Passkeys; QR transfer; web push; CAPTCHA; report review screen

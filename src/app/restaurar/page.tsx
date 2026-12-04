@@ -9,7 +9,7 @@ export default async function Restore({ searchParams }: { searchParams: Promise<
     <div className="center">
       <Title t={t} />
       <p className="sub">{t.restoreSub}</p>
-      {e && t.restoreErr[e] && <div className="note">{t.restoreErr[e]}</div>}
+      {e && Object.hasOwn(t.restoreErr, e) && <div className="note">{t.restoreErr[e]}</div>}
       <div className="panel pum">
         <div className="lbl">{t.enterSeal}</div>
         <form action={restoreAction} className="stack">

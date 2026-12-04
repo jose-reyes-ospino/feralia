@@ -14,7 +14,7 @@ import {
   timeScale,
 } from "./game";
 import { HAUNTED_LETTER_KEY, type ErrKey } from "./i18n";
-import { flights, gifts, letters, lofts, pigeons } from "./schema";
+import { blocks, flights, gifts, letters, lofts, pigeons, reports } from "./schema";
 
 export class GameError extends Error {
   constructor(public key: ErrKey) {
@@ -68,6 +68,24 @@ export async function createLoft(db: DB, userId: string, name: string, city: Cit
   });
 }
 
+/** Lofts reported by this many different lofts can no longer send letters to anyone. */
+export const SILENCE_AFTER_REPORTS = 3;
+
+/** False when the recipient blocked the sender, or the sender has been silenced by reports. */
+async function canDeliver(db: DB | Tx, toLoftId: string, fromLoftId: string): Promise<boolean> {
+  const [blocked] = await db
+    .select({ x: blocks.blockerLoftId })
+    .from(blocks)
+    .where(and(eq(blocks.blockerLoftId, toLoftId), eq(blocks.blockedLoftId, fromLoftId)))
+    .limit(1);
+  if (blocked) return false;
+  const [{ n }] = await db
+    .select({ n: sql<number>`count(distinct ${reports.reporterLoftId})::int` })
+    .from(reports)
+    .where(eq(reports.reportedLoftId, fromLoftId));
+  return n < SILENCE_AFTER_REPORTS;
+}
+
 /** Lands every flight whose arrival time has passed. Safe to call on every request. */
 export async function resolveDueFlights(db: DB, now = new Date()) {
   const due = await db
@@ -87,19 +105,24 @@ export async function resolveDueFlights(db: DB, now = new Date()) {
       if (!claimed[0]) return; // another request landed it first
 
       const body = f.message ?? "";
+      const deliver = async (to: string, kind: string, text: string, pigeonId: string | null) => {
+        if (text && (await canDeliver(tx, to, f.fromLoftId))) {
+          await tx.insert(letters).values({ loftId: to, fromLoftId: f.fromLoftId, pigeonId, body: text, kind });
+        }
+      };
       if (f.outcome === "lost" && f.landedLoftId) {
         await tx.update(pigeons).set({ currentLoftId: f.landedLoftId, state: "stray", care: 0, lastCareAt: null }).where(eq(pigeons.id, f.pigeonId));
-        await tx.insert(letters).values({ loftId: f.landedLoftId, fromLoftId: f.fromLoftId, pigeonId: f.pigeonId, body, kind: "stray" });
+        await deliver(f.landedLoftId, "stray", body, f.pigeonId);
       } else if (f.outcome === "lost") {
         // Nowhere to land: it comes home much later, as something else.
         await tx.update(pigeons).set({ currentLoftId: f.toLoftId, state: "home", ghost: true }).where(eq(pigeons.id, f.pigeonId));
-        if (body) await tx.insert(letters).values({ loftId: f.toLoftId, fromLoftId: f.fromLoftId, pigeonId: f.pigeonId, body: fade(body), kind: "ghost" });
+        if (body) await deliver(f.toLoftId, "ghost", fade(body), f.pigeonId);
       } else if (f.outcome === "raven") {
         await tx.update(pigeons).set({ currentLoftId: f.toLoftId, state: "home" }).where(eq(pigeons.id, f.pigeonId));
-        if (body && f.landedLoftId) await tx.insert(letters).values({ loftId: f.landedLoftId, fromLoftId: f.fromLoftId, body, kind: "raven" });
+        if (f.landedLoftId) await deliver(f.landedLoftId, "raven", body, null);
       } else {
         await tx.update(pigeons).set({ currentLoftId: f.toLoftId, state: "home" }).where(eq(pigeons.id, f.pigeonId));
-        if (body) await tx.insert(letters).values({ loftId: f.toLoftId, fromLoftId: f.fromLoftId, pigeonId: f.pigeonId, body, kind: "letter" });
+        await deliver(f.toLoftId, "letter", body, f.pigeonId);
       }
     });
   }
@@ -135,7 +158,13 @@ export async function sendPigeon(db: DB, loft: Loft, pigeonId: string, message: 
   const arrivesAt = new Date(now.getTime() + (outcome === "lost" && !landed ? ms * 3 : ms));
 
   await db.transaction(async (tx) => {
-    await tx.update(pigeons).set({ state: "flying", currentLoftId: null }).where(eq(pigeons.id, p.id));
+    // Guarded move: two clicks at once cannot send the same pigeon twice.
+    const moved = await tx
+      .update(pigeons)
+      .set({ state: "flying", currentLoftId: null })
+      .where(and(eq(pigeons.id, p.id), eq(pigeons.currentLoftId, loft.id), inArray(pigeons.state, ["away", "stray"])))
+      .returning({ id: pigeons.id });
+    if (!moved[0]) throw new GameError("cantFly");
     await tx.insert(flights).values({
       pigeonId: p.id,
       fromLoftId: loft.id,
@@ -156,12 +185,15 @@ export async function careForStray(db: DB, loft: Loft, pigeonId: string): Promis
   const now = new Date();
   if (!canCare(p.lastCareAt, now, timeScale())) throw new GameError("resting");
   const care = p.care + 1;
-  if (care >= ADOPT_CARE) {
-    await db.update(pigeons).set({ care, lastCareAt: now, homeLoftId: loft.id, state: "home", ghost: false }).where(eq(pigeons.id, p.id));
-    return "adopted";
-  }
-  await db.update(pigeons).set({ care, lastCareAt: now }).where(eq(pigeons.id, p.id));
-  return "cared";
+  const adopt = care >= ADOPT_CARE;
+  const done = await db
+    .update(pigeons)
+    .set(adopt ? { care, lastCareAt: now, homeLoftId: loft.id, state: "home", ghost: false } : { care, lastCareAt: now })
+    // Only if nobody cared for it in between (two tabs, double click).
+    .where(and(eq(pigeons.id, p.id), eq(pigeons.care, p.care), eq(pigeons.currentLoftId, loft.id), eq(pigeons.state, "stray")))
+    .returning({ id: pigeons.id });
+  if (!done[0]) throw new GameError("resting");
+  return adopt ? "adopted" : "cared";
 }
 
 /** Put one of your own pigeons in a cage for someone else. They get your address. */
@@ -170,17 +202,24 @@ export async function makeGift(db: DB, loft: Loft, pigeonId: string): Promise<st
   if (!p) throw new GameError("giftOnlyOwn");
   const code = crypto.randomBytes(9).toString("base64url");
   await db.transaction(async (tx) => {
-    await tx.update(pigeons).set({ state: "gifted", currentLoftId: null }).where(eq(pigeons.id, p.id));
+    const moved = await tx
+      .update(pigeons)
+      .set({ state: "gifted", currentLoftId: null })
+      .where(and(eq(pigeons.id, p.id), eq(pigeons.currentLoftId, loft.id), eq(pigeons.state, "home")))
+      .returning({ id: pigeons.id });
+    if (!moved[0]) throw new GameError("giftOnlyOwn");
     await tx.insert(gifts).values({ code, pigeonId: p.id, fromLoftId: loft.id });
   });
   return code;
 }
 
 export async function cancelGift(db: DB, loft: Loft, code: string) {
-  const [g] = await db.select().from(gifts).where(and(eq(gifts.code, code), eq(gifts.fromLoftId, loft.id), isNull(gifts.claimedBy))).limit(1);
-  if (!g) throw new GameError("giftGone");
   await db.transaction(async (tx) => {
-    await tx.delete(gifts).where(eq(gifts.code, code));
+    const [g] = await tx
+      .delete(gifts)
+      .where(and(eq(gifts.code, code), eq(gifts.fromLoftId, loft.id), isNull(gifts.claimedBy)))
+      .returning();
+    if (!g) throw new GameError("giftGone");
     await tx.update(pigeons).set({ state: "home", currentLoftId: loft.id }).where(eq(pigeons.id, g.pigeonId));
   });
 }
@@ -237,7 +276,12 @@ export async function loftView(db: DB, loft: Loft) {
     .select({ letter: letters, from: lofts })
     .from(letters)
     .leftJoin(lofts, eq(lofts.id, letters.fromLoftId))
-    .where(eq(letters.loftId, loft.id))
+    .where(
+      and(
+        eq(letters.loftId, loft.id),
+        sql`(${letters.fromLoftId} is null or ${letters.fromLoftId} not in (select blocked_loft_id from blocks where blocker_loft_id = ${loft.id}))`,
+      ),
+    )
     .orderBy(desc(letters.createdAt))
     .limit(30);
 
@@ -246,7 +290,42 @@ export async function loftView(db: DB, loft: Loft) {
   const byId = new Map(others.map((l) => [l.id, l]));
 
   const openGifts = await db.select().from(gifts).where(and(eq(gifts.fromLoftId, loft.id), isNull(gifts.claimedBy)));
+  // Blocked lofts are listed without their names: a raven letter must not reveal its sender.
+  const blocked = await db.select().from(blocks).where(eq(blocks.blockerLoftId, loft.id)).orderBy(desc(blocks.createdAt));
 
-  return { here, away, outgoing, incoming, inbox, lofts: byId, openGifts };
+  return { here, away, outgoing, incoming, inbox, lofts: byId, openGifts, blocked };
 }
 
+
+/** The sender of one of my letters, if it can be blocked (not the haunted loft, not myself). */
+async function senderOf(db: DB, loft: Loft, letterId: string) {
+  const [row] = await db
+    .select({ letter: letters, from: lofts })
+    .from(letters)
+    .innerJoin(lofts, eq(lofts.id, letters.fromLoftId))
+    .where(and(eq(letters.id, letterId), eq(letters.loftId, loft.id)))
+    .limit(1);
+  if (!row || row.from.userId === null || row.from.id === loft.id) throw new GameError("cantBlock");
+  return row;
+}
+
+export async function blockSender(db: DB, loft: Loft, letterId: string) {
+  const { from } = await senderOf(db, loft, letterId);
+  await db.insert(blocks).values({ blockerLoftId: loft.id, blockedLoftId: from.id }).onConflictDoNothing();
+}
+
+/** Reporting keeps a copy of the letter for review and blocks the sender. */
+export async function reportSender(db: DB, loft: Loft, letterId: string) {
+  const { letter, from } = await senderOf(db, loft, letterId);
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(reports)
+      .values({ letterId: letter.id, reporterLoftId: loft.id, reportedLoftId: from.id, body: letter.body })
+      .onConflictDoNothing();
+    await tx.insert(blocks).values({ blockerLoftId: loft.id, blockedLoftId: from.id }).onConflictDoNothing();
+  });
+}
+
+export async function unblock(db: DB, loft: Loft, blockedLoftId: string) {
+  await db.delete(blocks).where(and(eq(blocks.blockerLoftId, loft.id), eq(blocks.blockedLoftId, blockedLoftId)));
+}

@@ -2,18 +2,42 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { createUser, currentUserId, forgetThisBrowser, issueKey, restoreWithPhrase, SEAL_COOKIE, showSealOnce } from "@/lib/auth";
+import {
+  CREATE_LIMIT_PER_HOUR,
+  createUser,
+  currentUserId,
+  forgetThisBrowser,
+  issueKey,
+  rateLimit,
+  restoreWithPhrase,
+  SEAL_COOKIE,
+  showSealOnce,
+} from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { cleanMessage } from "@/lib/game";
-import { isLocale, LOCALE_COOKIE } from "@/lib/i18n";
+import { isLocale, LOCALE_COOKIE, type Dict, type ErrKey } from "@/lib/i18n";
 import { getDict } from "@/lib/locale";
 import { getCity } from "@/lib/places";
 import * as world from "@/lib/world";
 
-const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+type NoteKey = keyof Dict["note"];
 
-function back(note: string): never {
-  redirect(note ? `/?nota=${encodeURIComponent(note)}` : "/");
+const str = (f: FormData, k: string, max = 200) => String(f.get(k) ?? "").trim().slice(0, max);
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Ids come from hidden fields anyone can edit: reject anything that is not a UUID before it reaches SQL. */
+function uuid(f: FormData, k: string): string {
+  const v = str(f, k, 40);
+  if (!UUID.test(v)) back("invalid");
+  return v;
+}
+
+/**
+ * Notes travel as a key (?n=released), never as free text, so nobody can craft a link
+ * that shows their own message inside the app.
+ */
+function back(key: NoteKey | ErrKey | ""): never {
+  redirect(key ? `/?n=${key}` : "/");
 }
 
 async function myLoft() {
@@ -25,39 +49,48 @@ async function myLoft() {
   return { db, loft };
 }
 
-/** Runs a game step and turns rule errors into a translated note on the loft screen. */
-async function play(step: () => Promise<string | void>) {
-  const { t } = await getDict();
-  let note: string | void;
+/** Runs a game step and turns rule errors into a note on the loft screen. */
+async function play(step: () => Promise<NoteKey | void>) {
+  let note: NoteKey | void;
   try {
     note = await step();
   } catch (err) {
-    if (err instanceof world.GameError) back(t.err[err.key]);
+    if (err instanceof world.GameError) back(err.key);
     throw err;
   }
   back(note || "");
 }
 
+/** Only same-site paths, never "//other.site" or "/\other.site". */
+function safePath(referer: string | null): string {
+  if (!referer) return "/";
+  try {
+    const u = new URL(referer);
+    const path = u.pathname + u.search;
+    return /^\/(?![/\\])/.test(path) ? path : "/";
+  } catch {
+    return "/";
+  }
+}
+
 export async function setLocaleAction(form: FormData) {
-  const locale = str(form, "locale");
+  const locale = str(form, "locale", 5);
   if (isLocale(locale)) {
     (await cookies()).set(LOCALE_COOKIE, locale, { path: "/", sameSite: "lax", maxAge: 400 * 24 * 60 * 60 });
   }
-  // Stay on the same page when possible.
-  const referer = (await headers()).get("referer");
-  const path = referer ? new URL(referer).pathname + new URL(referer).search : "/";
-  redirect(path.startsWith("/") ? path : "/");
+  redirect(safePath((await headers()).get("referer")));
 }
 
 export async function createLoftAction(form: FormData) {
   if (await currentUserId()) redirect("/");
   const { t, locale } = await getDict();
-  const name = str(form, "name").slice(0, 40) || t.untitledLoft;
+  const name = cleanMessage(str(form, "name", 80)).slice(0, 40) || t.untitledLoft;
   const db = await getDb();
-  const place = await getCity(db, str(form, "city"), locale);
-  if (!place) back(t.note.pickCity);
+  const place = await getCity(db, str(form, "city", 12), locale);
+  if (!place) back("pickCity");
+  if (!(await rateLimit("create", CREATE_LIMIT_PER_HOUR, 60 * 60 * 1000))) back("tooMany");
   const city = { code: place.id, name: place.name, lat: place.lat, lon: place.lon };
-  const gift = str(form, "gift");
+  const gift = str(form, "gift", 40);
 
   const { userId, phrase } = await createUser(db);
   const loft = await world.createLoft(db, userId, name, city);
@@ -80,9 +113,8 @@ export async function dismissSealAction() {
 }
 
 export async function restoreAction(form: FormData) {
-  const { t } = await getDict();
-  const result = await restoreWithPhrase(str(form, "phrase"));
-  if (result === "ok") back(t.note.welcomeBack);
+  const result = await restoreWithPhrase(str(form, "phrase", 300));
+  if (result === "ok") back("welcomeBack");
   redirect(`/restaurar?e=${result}`);
 }
 
@@ -93,30 +125,27 @@ export async function forgetAction() {
 
 export async function sendAction(form: FormData) {
   const { db, loft } = await myLoft();
-  const { t } = await getDict();
+  const pigeon = uuid(form, "pigeon");
   await play(async () => {
-    const { homeName, haunted } = await world.sendPigeon(db, loft, str(form, "pigeon"), cleanMessage(form.get("message")));
-    return t.note.released(haunted ? t.hauntedName : homeName);
+    await world.sendPigeon(db, loft, pigeon, cleanMessage(form.get("message")));
+    return "released";
   });
 }
 
 export async function careAction(form: FormData) {
   const { db, loft } = await myLoft();
-  const { t } = await getDict();
-  await play(async () => {
-    const r = await world.careForStray(db, loft, str(form, "pigeon"));
-    return r === "adopted" ? t.note.adopted : t.note.cared;
-  });
+  const pigeon = uuid(form, "pigeon");
+  await play(async () => ((await world.careForStray(db, loft, pigeon)) === "adopted" ? "adopted" : "cared"));
 }
 
 export async function giftAction(form: FormData) {
   const { db, loft } = await myLoft();
-  const { t } = await getDict();
+  const pigeon = uuid(form, "pigeon");
   let code: string;
   try {
-    code = await world.makeGift(db, loft, str(form, "pigeon"));
+    code = await world.makeGift(db, loft, pigeon);
   } catch (err) {
-    if (err instanceof world.GameError) back(t.err[err.key]);
+    if (err instanceof world.GameError) back(err.key);
     throw err;
   }
   redirect(`/?regalo=${code}`);
@@ -124,24 +153,51 @@ export async function giftAction(form: FormData) {
 
 export async function cancelGiftAction(form: FormData) {
   const { db, loft } = await myLoft();
-  const { t } = await getDict();
+  const code = str(form, "code", 40);
   await play(async () => {
-    await world.cancelGift(db, loft, str(form, "code"));
-    return t.note.giftReturned;
+    await world.cancelGift(db, loft, code);
+    return "giftReturned";
   });
 }
 
 export async function claimGiftAction(form: FormData) {
   const { db, loft } = await myLoft();
-  const { t } = await getDict();
+  const code = str(form, "code", 40);
   await play(async () => {
-    await world.claimGift(db, loft, str(form, "code"));
-    return t.note.giftClaimed;
+    await world.claimGift(db, loft, code);
+    return "giftClaimed";
   });
 }
 
 export async function readAction(form: FormData) {
   const { db, loft } = await myLoft();
-  await world.markRead(db, loft, str(form, "letter"));
+  await world.markRead(db, loft, uuid(form, "letter"));
   redirect("/");
+}
+
+export async function blockAction(form: FormData) {
+  const { db, loft } = await myLoft();
+  const letter = uuid(form, "letter");
+  await play(async () => {
+    await world.blockSender(db, loft, letter);
+    return "blocked";
+  });
+}
+
+export async function reportAction(form: FormData) {
+  const { db, loft } = await myLoft();
+  const letter = uuid(form, "letter");
+  await play(async () => {
+    await world.reportSender(db, loft, letter);
+    return "reported";
+  });
+}
+
+export async function unblockAction(form: FormData) {
+  const { db, loft } = await myLoft();
+  const blocked = uuid(form, "loft");
+  await play(async () => {
+    await world.unblock(db, loft, blocked);
+    return "unblocked";
+  });
 }

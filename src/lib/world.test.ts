@@ -84,6 +84,63 @@ describe("the pigeon post", () => {
     expect(await searchCities(db, "%_|", "en")).toEqual([]);
   });
 
+  it("a pigeon cannot be sent twice by two clicks at once", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.99);
+    const a = await createUser(db);
+    const b = await createUser(db);
+    const ana = await world.createLoft(db, a.userId, "Ana2", CITIES[0]);
+    const leo = await world.createLoft(db, b.userId, "Leo2", CITIES[1]);
+    const code = await world.makeGift(db, ana, (await world.loftView(db, ana)).here[0].id);
+    await world.claimGift(db, leo, code);
+    const p = (await world.loftView(db, leo)).here.find((x) => x.homeLoftId === ana.id)!;
+    const results = await Promise.allSettled([world.sendPigeon(db, leo, p.id, "uno"), world.sendPigeon(db, leo, p.id, "dos")]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    vi.restoreAllMocks();
+  });
+
+  it("blocking stops letters, and three reports silence a loft for everyone", async () => {
+    vi.spyOn(Math, "random").mockReturnValue(0.99);
+    const mk = async (name: string, i: number) => world.createLoft(db, (await createUser(db)).userId, name, CITIES[i]);
+    const troll = await mk("Troll", 3);
+    const victims = [await mk("V1", 4), await mk("V2", 5), await mk("V3", 6), await mk("V4", 7)];
+
+    // Each victim gives the troll a pigeon, so the troll can write to all of them.
+    for (const v of victims) {
+      const code = await world.makeGift(db, v, (await world.loftView(db, v)).here.find((p) => p.homeLoftId === v.id)!.id);
+      await world.claimGift(db, troll, code);
+    }
+    const send = async (to: (typeof victims)[number], text: string) => {
+      const p = (await world.loftView(db, troll)).here.find((x) => x.homeLoftId === to.id && x.state === "away")!;
+      await world.sendPigeon(db, troll, p.id, text);
+      await world.resolveDueFlights(db, later(48 * 3_600_000));
+    };
+    const lettersFromTroll = async (v: (typeof victims)[number]) =>
+      (await world.loftView(db, v)).inbox.filter((l) => l.letter.fromLoftId === troll.id);
+
+    await send(victims[0], "feo 1");
+    const first = (await lettersFromTroll(victims[0]))[0];
+    expect(first.letter.body).toBe("feo 1");
+
+    // The haunted loft and your own letters cannot be blocked.
+    const haunted = (await world.loftView(db, victims[0])).inbox.find((l) => l.from?.userId === null);
+    if (haunted) await expect(world.blockSender(db, victims[0], haunted.letter.id)).rejects.toThrow(/cantBlock/);
+
+    await world.blockSender(db, victims[0], first.letter.id);
+    expect(await lettersFromTroll(victims[0])).toHaveLength(0); // hidden from the inbox
+
+    // Three different lofts report: the troll is silenced, even for a loft that never blocked it.
+    for (const v of victims.slice(1, 3)) {
+      await send(v, "feo");
+      await world.reportSender(db, v, (await lettersFromTroll(v))[0].letter.id);
+    }
+    // A blocked sender's letter is hidden from the inbox but can still be reported.
+    await world.reportSender(db, victims[0], first.letter.id);
+
+    await send(victims[3], "feo 4");
+    expect(await lettersFromTroll(victims[3])).toHaveLength(0);
+    vi.restoreAllMocks();
+  });
+
   it("landing a flight twice does nothing the second time", async () => {
     const before = (await db.execute("select count(*)::int as n from letters" as never)) as unknown;
     await world.resolveDueFlights(db, later(3_600_000));

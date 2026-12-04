@@ -1,6 +1,6 @@
 import { cookies, headers } from "next/headers";
 import * as SunCalc from "suncalc";
-import { careAction, cancelGiftAction, dismissSealAction, forgetAction, giftAction, readAction, sendAction } from "./actions";
+import { blockAction, careAction, cancelGiftAction, dismissSealAction, forgetAction, giftAction, readAction, reportAction, sendAction, unblockAction } from "./actions";
 import { NewLoftForm, Pigeon, Title } from "./components";
 import { AutoRefresh, FlightTrack } from "./countdown";
 import { currentUserId, SEAL_COOKIE } from "@/lib/auth";
@@ -21,13 +21,17 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const userId = await currentUserId();
   const db = await getDb();
   const loft = userId ? await loftOfUser(db, userId) : undefined;
+  // Only known keys become text: a crafted ?n= cannot put its own words on the page.
+  const nk = params.n ?? "";
+  const giftCode = /^[A-Za-z0-9_-]{12}$/.test(params.regalo ?? "") ? params.regalo : undefined;
+  const note = Object.hasOwn(t.note, nk) ? t.note[nk as keyof typeof t.note] : Object.hasOwn(t.err, nk) ? t.err[nk as keyof typeof t.err] : "";
 
   if (!loft) {
     return (
       <div className="center">
         <Title t={t} />
         <p className="sub">{t.tagline}</p>
-        {params.nota && <div className="note">{params.nota}</div>}
+        {note && <div className="note">{note}</div>}
         <div className="panel tox">
           <div className="lbl">{t.openLoft}</div>
           <NewLoftForm t={t} locale={locale} />
@@ -65,7 +69,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         {loft.name} · {placeName(loft.city)} · {moon} · {night ? <b>{t.night}</b> : t.day}
       </p>
 
-      {params.nota && <div className="note">{params.nota}</div>}
+      {note && <div className="note">{note}</div>}
 
       {seal && (
         <div className="panel pum" style={{ marginBottom: 18 }}>
@@ -78,12 +82,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         </div>
       )}
 
-      {params.regalo && (
+      {giftCode && (
         <div className="panel tox" style={{ marginBottom: 18 }}>
           <div className="lbl">{t.giftTitle}</div>
           <p className="muted">{t.giftShare}</p>
           <code className="link">
-            {origin}/regalo/{params.regalo}
+            {origin}/regalo/{giftCode}
           </code>
         </div>
       )}
@@ -121,6 +125,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                       <input type="hidden" name="pigeon" value={p.id} />
                       <textarea name="message" maxLength={MESSAGE_MAX} placeholder={t.writeTo(home ? nameOf(home) : t.itsHome)} />
                       <button className="go">{p.state === "stray" ? t.releaseWithMsg : t.send}</button>
+                      <small className="hint">{t.privacyHint}</small>
                     </form>
                   )}
 
@@ -191,12 +196,26 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                 <div className="meta">
                   {letter.kind === "raven" ? t.unknownSender : t.fromSender(nameOf(from))} · {letter.createdAt.toLocaleString(locale)}
                 </div>
-                {!letter.readAt && (
-                  <form action={readAction} style={{ marginTop: 6 }}>
-                    <input type="hidden" name="letter" value={letter.id} />
-                    <button>{t.markRead}</button>
-                  </form>
-                )}
+                <div className="row" style={{ marginTop: 6 }}>
+                  {!letter.readAt && (
+                    <form action={readAction}>
+                      <input type="hidden" name="letter" value={letter.id} />
+                      <button>{t.markRead}</button>
+                    </form>
+                  )}
+                  {from && from.userId !== null && (
+                    <>
+                      <form action={blockAction}>
+                        <input type="hidden" name="letter" value={letter.id} />
+                        <button>{t.block}</button>
+                      </form>
+                      <form action={reportAction}>
+                        <input type="hidden" name="letter" value={letter.id} />
+                        <button className="danger">{t.report}</button>
+                      </form>
+                    </>
+                  )}
+                </div>
               </div>
             );
           })}
@@ -219,6 +238,21 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         ))}
         {v.incoming.length > 0 && <p className="muted">{t.approaching(v.incoming.length)}</p>}
       </section>
+
+      {v.blocked.length > 0 && (
+        <section className="panel blood" style={{ marginTop: 18 }}>
+          <div className="lbl">{t.blockedTitle}</div>
+          {v.blocked.map((b) => (
+            <div key={b.blockedLoftId} className="row" style={{ marginBottom: 6 }}>
+              <span className="muted">{t.blockedOn(b.createdAt.toLocaleDateString(locale))}</span>
+              <form action={unblockAction}>
+                <input type="hidden" name="loft" value={b.blockedLoftId} />
+                <button>{t.unblock}</button>
+              </form>
+            </div>
+          ))}
+        </section>
+      )}
 
       <form action={forgetAction} style={{ marginTop: 28 }}>
         <button title={t.forgetTitle}>{t.forget}</button>

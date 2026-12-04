@@ -102,6 +102,31 @@ export const restoreAttempts = pgTable("restore_attempts", {
   at: ts("at").notNull().defaultNow(),
 });
 
+/** One row per rate-limited action (restore, create, ...). Old rows are pruned. */
+export const rateEvents = pgTable("rate_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: text("kind").notNull(),
+  ip: text("ip").notNull(),
+  at: ts("at").notNull().defaultNow(),
+});
+
+/** The blocker loft never receives letters from the blocked loft again. */
+export const blocks = pgTable("blocks", {
+  blockerLoftId: uuid("blocker_loft_id").notNull(),
+  blockedLoftId: uuid("blocked_loft_id").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/** A report also blocks. Lofts reported by several different lofts are silenced for everyone. */
+export const reports = pgTable("reports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  letterId: uuid("letter_id"),
+  reporterLoftId: uuid("reporter_loft_id").notNull(),
+  reportedLoftId: uuid("reported_loft_id").notNull(),
+  body: text("body").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
 export const BOOTSTRAP_SQL = `
 CREATE TABLE IF NOT EXISTS users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -186,6 +211,29 @@ CREATE TABLE IF NOT EXISTS cities (
   search text NOT NULL
 );
 CREATE INDEX IF NOT EXISTS cities_pop_idx ON cities(population DESC);
+CREATE TABLE IF NOT EXISTS rate_events (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  kind text NOT NULL,
+  ip text NOT NULL,
+  at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS rate_events_idx ON rate_events(kind, ip, at);
+CREATE TABLE IF NOT EXISTS blocks (
+  blocker_loft_id uuid NOT NULL REFERENCES lofts(id) ON DELETE CASCADE,
+  blocked_loft_id uuid NOT NULL REFERENCES lofts(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (blocker_loft_id, blocked_loft_id)
+);
+CREATE TABLE IF NOT EXISTS reports (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  letter_id uuid REFERENCES letters(id) ON DELETE SET NULL,
+  reporter_loft_id uuid NOT NULL REFERENCES lofts(id) ON DELETE CASCADE,
+  reported_loft_id uuid NOT NULL REFERENCES lofts(id) ON DELETE CASCADE,
+  body text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (reporter_loft_id, reported_loft_id)
+);
+CREATE INDEX IF NOT EXISTS reports_reported_idx ON reports(reported_loft_id);
 CREATE TABLE IF NOT EXISTS app_meta (
   key text PRIMARY KEY,
   value text NOT NULL
