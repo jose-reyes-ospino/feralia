@@ -1,20 +1,20 @@
 import { cookies, headers } from "next/headers";
 import * as SunCalc from "suncalc";
-import { blockAction, careAction, cancelGiftAction, dismissSealAction, fogAction, forgetAction, giftAction, readAction, reportAction, sendAction, unblockAction } from "./actions";
-import { NewLoftForm, Pigeon, Title } from "./components";
-import { AutoRefresh, FlightTrack } from "./countdown";
-import { Scene } from "./scene";
+import { dismissSealAction, forgetAction, unblockAction } from "./actions";
+import { NewLoftForm, Title } from "./components";
+import { AutoRefresh } from "./countdown";
+import { HouseScene, type SceneLetter, type ScenePigeon } from "./house/house-scene";
 import { currentUserId, SEAL_COOKIE } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { ADOPT_CARE, isNight, MESSAGE_MAX, moonIndex, ring } from "@/lib/game";
 import { HAUNTED_LETTER_KEY } from "@/lib/i18n";
 import { getDict } from "@/lib/locale";
 import { placesById } from "@/lib/places";
-import { loftOfUser, loftView, resolveDueFlights } from "@/lib/world";
+import { hatchEggs, loftOfUser, loftView, resolveDueFlights } from "@/lib/world";
 
 export const dynamic = "force-dynamic";
 
-const STAMP_CLASS: Record<string, string> = { letter: "tox", stray: "", ghost: "tox", raven: "pum" };
+const GIFT_CODE = /^[A-Za-z0-9_-]{12}$/;
 
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const params = await searchParams;
@@ -24,7 +24,6 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const loft = userId ? await loftOfUser(db, userId) : undefined;
   // Only known keys become text: a crafted ?n= cannot put its own words on the page.
   const nk = params.n ?? "";
-  const giftCode = /^[A-Za-z0-9_-]{12}$/.test(params.regalo ?? "") ? params.regalo : undefined;
   const note = Object.hasOwn(t.note, nk) ? t.note[nk as keyof typeof t.note] : Object.hasOwn(t.err, nk) ? t.err[nk as keyof typeof t.err] : "";
 
   if (!loft) {
@@ -45,6 +44,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   }
 
   await resolveDueFlights(db);
+  await hatchEggs(db, loft);
   const v = await loftView(db, loft);
   const seal = (await cookies()).get(SEAL_COOKIE)?.value;
   const h = await headers();
@@ -52,32 +52,63 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const now = new Date();
   const moon = t.moon[moonIndex(SunCalc.getMoonIllumination(now).phase)];
   const night = isNight(loft.lon, now);
-  const places = await placesById(db, [loft.city, ...[...v.lofts.values()].map((l) => l.city), ...v.outgoing.map((o) => o.to.city)], locale);
-  const placeName = (id?: string) => (id ? (places.get(id)?.name ?? "") : "");
 
-  // Lofts with no owner (the haunted one) are shown in the reader's language.
+  const cityIds = [
+    loft.city,
+    ...[...v.lofts.values()].map((l) => l.city),
+    ...v.outgoing.map((o) => o.to.city),
+    ...v.friends.map((f) => f.city),
+    ...v.inbox.map((r) => r.from?.city).filter((c): c is string => !!c),
+  ];
+  const places = await placesById(db, cityIds, locale);
+  const placeName = (id?: string | null) => (id ? (places.get(id)?.name ?? "") : "");
+
   type L = { name: string; userId: string | null; city: string } | null | undefined;
   const nameOf = (l: L) => (!l ? t.deadLoft : l.userId === null ? t.hauntedName : l.name);
-  const ringOf = (homeLoftId: string, id: string) => ring(places.get(v.lofts.get(homeLoftId)?.city ?? loft.city)?.country ?? "??", id);
-  const nextArrival = [...v.outgoing.map((o) => o.flight.arrivesAt), ...v.incoming.map((i) => i.arrivesAt)].sort((a, b) => +a - +b)[0];
-  const unread = v.inbox.filter((l) => !l.letter.readAt).length;
+  const cityOfLoft = (loftId: string) => (loftId === loft.id ? loft.city : v.lofts.get(loftId)?.city ?? v.inbox.find((r) => r.from?.id === loftId)?.from?.city);
+  const ringOf = (homeLoftId: string, id: string) => ring(places.get(cityOfLoft(homeLoftId) ?? "")?.country ?? "??", id);
   const bodyOf = (b: string) => (b === HAUNTED_LETTER_KEY ? t.hauntedLetter : b);
-  // Strays still waiting in this loft can carry a reply home.
-  const strayHere = new Set(v.here.filter((p) => p.state === "stray").map((p) => p.id));
-  const toLabel = (f: { fromLoftId: string; toLoftId: string }, to: L) => (f.toLoftId === f.fromLoftId ? t.toFog : nameOf(to));
+
+  const visitorsHere = new Set(v.here.filter((p) => p.homeLoftId !== loft.id).map((p) => p.id));
+  const pigeons: ScenePigeon[] = v.here
+    .filter((p) => p.state === "home" || p.state === "away" || p.state === "stray")
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      appearance: p.appearance,
+      ring: ringOf(p.homeLoftId, p.id),
+      state: p.state as ScenePigeon["state"],
+      ghost: p.ghost,
+      mine: p.homeLoftId === loft.id,
+      homeName: nameOf(v.lofts.get(p.homeLoftId) ?? (p.homeLoftId === loft.id ? loft : undefined)),
+      care: p.care,
+    }));
+
+  const letters: SceneLetter[] = v.inbox.map(({ letter, from, pigeon }) => ({
+    id: letter.id,
+    kind: (["letter", "stray", "ghost", "raven"].includes(letter.kind) ? letter.kind : "letter") as SceneLetter["kind"],
+    body: bodyOf(letter.body),
+    from: letter.kind === "raven" ? t.unknownSender : nameOf(from),
+    route: letter.kind === "raven" || !from ? "" : `${placeName(from.city)} → ${placeName(loft.city)}`,
+    when: letter.createdAt.toLocaleString(locale),
+    unread: !letter.readAt,
+    pigeon: pigeon ? { id: pigeon.id, name: pigeon.name, appearance: pigeon.appearance, ring: ringOf(pigeon.homeLoftId, pigeon.id) } : null,
+    canReply: !!pigeon && visitorsHere.has(pigeon.id),
+    canBlock: !!from && from.userId !== null && from.id !== loft.id,
+  }));
+
+  const giftCode = GIFT_CODE.test(params.regalo ?? "") ? params.regalo : v.openGifts[0]?.code;
+  const nextArrival = [...v.outgoing.map((o) => o.flight.arrivesAt), ...v.incoming.map((i) => i.arrivesAt)];
+  if (v.growth.nextHatchAt) nextArrival.push(v.growth.nextHatchAt);
+  const nextRefresh = nextArrival.sort((a, b) => +a - +b)[0];
 
   return (
     <>
-      <AutoRefresh at={nextArrival?.toISOString()} />
-      <Title t={t} />
-      <p className="sub">
-        {loft.name} · {placeName(loft.city)} · {moon} · {night ? <b>{t.night}</b> : t.day}
-      </p>
-
+      <AutoRefresh at={nextRefresh?.toISOString()} />
       {note && <div className="note">{note}</div>}
 
       {seal && (
-        <div className="panel pum" style={{ marginBottom: 18 }}>
+        <div className="panel pum" style={{ marginBottom: 14 }}>
           <div className="lbl">{t.sealTitle}</div>
           <div className="seal">{seal}</div>
           <p className="muted">{t.sealSave}</p>
@@ -87,202 +118,29 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         </div>
       )}
 
-      {giftCode && (
-        <div className="panel tox" style={{ marginBottom: 18 }}>
-          <div className="lbl">{t.giftTitle}</div>
-          <p className="muted">{t.giftShare}</p>
-          <code className="link">
-            {origin}/regalo/{giftCode}
-          </code>
-        </div>
-      )}
-
-      <Scene
-        pigeons={v.here.map((p) => ({ id: p.id, name: p.name, stray: p.state === "stray", ghost: p.ghost }))}
+      <HouseScene
+        locale={locale}
+        loftName={loft.name}
+        cityName={placeName(loft.city)}
+        moon={moon}
+        night={night}
+        growth={{ ...v.growth, nextHatchAt: v.growth.nextHatchAt?.toISOString() ?? null }}
+        pigeons={pigeons}
         flights={v.outgoing.map(({ flight, pigeon, to }) => ({
           id: flight.id,
-          label: `${pigeon.name} → ${toLabel(flight, to)}`,
+          label: `${pigeon.name} → ${flight.toLoftId === flight.fromLoftId ? t.toFog : nameOf(to)}`,
           departed: flight.departedAt.toISOString(),
           arrives: flight.arrivesAt.toISOString(),
+          appearance: pigeon.appearance,
         }))}
-        arrivals={v.inbox
-          .filter((l) => !l.letter.readAt)
-          .slice(0, 5)
-          .map(({ letter, from }) => ({
-            id: letter.id,
-            kind: letter.kind,
-            body: bodyOf(letter.body),
-            from: letter.kind === "raven" ? t.unknownSender : t.fromSender(nameOf(from)),
-          }))}
         incoming={v.incoming.length}
-        text={{ arrivedStray: t.arrivedStray, arrivedGhost: t.arrivedGhost, arrivedLetter: t.arrivedLetter, readIt: t.readIt, close: t.close, tapPigeon: t.tapPigeon }}
+        friends={v.friends.map((f) => ({ id: f.id, name: f.name, city: placeName(f.city) }))}
+        letters={letters}
+        ghostUnlocked={v.ghostUnlocked}
+        giftLink={giftCode ? `${origin}/regalo/${giftCode}` : null}
+        adoptCare={ADOPT_CARE}
+        messageMax={MESSAGE_MAX}
       />
-
-      <div className="grid">
-        <section className="panel">
-          <div className="lbl">{t.inLoft}</div>
-          <div className="nests">
-            {v.here.map((p) => {
-              const mine = p.homeLoftId === loft.id;
-              const home = v.lofts.get(p.homeLoftId);
-              const cls = ["nest", p.state === "stray" ? "stray" : "", p.ghost ? "ghost" : ""].join(" ");
-              return (
-                <div key={p.id} id={`pigeon-${p.id}`} className={cls}>
-                  <Pigeon />
-                  <div>{p.name}</div>
-                  <small className="ring">{ringOf(p.homeLoftId, p.id)}</small>
-                  <small>
-                    {mine
-                      ? t.bornHere
-                      : p.state === "stray"
-                        ? t.strayHome(nameOf(home))
-                        : t.fromLoft(nameOf(home), placeName(home?.city))}
-                  </small>
-
-                  {mine && (
-                    <>
-                      <form action={fogAction}>
-                        <input type="hidden" name="pigeon" value={p.id} />
-                        <textarea name="message" maxLength={MESSAGE_MAX} placeholder={t.fogPlaceholder} required />
-                        <button className="go">{t.fog}</button>
-                        <small className="hint">{t.fogHint}</small>
-                      </form>
-                      <form action={giftAction}>
-                        <input type="hidden" name="pigeon" value={p.id} />
-                        <button>{t.gift}</button>
-                      </form>
-                    </>
-                  )}
-
-                  {!mine && (
-                    <form action={sendAction}>
-                      <input type="hidden" name="pigeon" value={p.id} />
-                      <textarea name="message" maxLength={MESSAGE_MAX} placeholder={t.writeTo(home ? nameOf(home) : t.itsHome)} />
-                      <button className="go">{p.state === "stray" ? t.releaseWithMsg : t.send}</button>
-                      <small className="hint">{t.privacyHint}</small>
-                    </form>
-                  )}
-
-                  {p.state === "stray" && (
-                    <form action={careAction}>
-                      <input type="hidden" name="pigeon" value={p.id} />
-                      <button>{t.care(p.care, ADOPT_CARE)}</button>
-                    </form>
-                  )}
-                </div>
-              );
-            })}
-            {v.here.length === 0 && <p className="muted">{t.emptyLoft}</p>}
-          </div>
-
-          {v.openGifts.length > 0 && (
-            <>
-              <div className="lbl" style={{ marginTop: 18 }}>
-                {t.caged}
-              </div>
-              {v.openGifts.map((g) => (
-                <div key={g.code} className="row" style={{ marginBottom: 8 }}>
-                  <code className="link" style={{ flex: 1 }}>
-                    {origin}/regalo/{g.code}
-                  </code>
-                  <form action={cancelGiftAction}>
-                    <input type="hidden" name="code" value={g.code} />
-                    <button>{t.cancel}</button>
-                  </form>
-                </div>
-              ))}
-            </>
-          )}
-
-          {v.away.length > 0 && (
-            <>
-              <div className="lbl" style={{ marginTop: 18 }}>
-                {t.awayTitle}
-              </div>
-              <ul className="muted" style={{ margin: 0, paddingLeft: 18 }}>
-                {v.away.map((p) => (
-                  <li key={p.id}>
-                    {p.name}:{" "}
-                    {p.state === "flying"
-                      ? t.flying
-                      : p.state === "gifted"
-                        ? t.inCage
-                        : t.withLoft(v.lofts.get(p.currentLoftId ?? "")?.name ?? t.someone)}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </section>
-
-        <section className="panel pum">
-          <div className="lbl">
-            {t.letters} {unread > 0 ? `· ${t.unread(unread)}` : ""}
-          </div>
-          {v.inbox.length === 0 && <p className="muted">{t.noLetters}</p>}
-          {v.inbox.map(({ letter, from }) => {
-            const kind = (letter.kind in t.stamp ? letter.kind : "letter") as keyof typeof t.stamp;
-            const body = bodyOf(letter.body);
-            const canReply = letter.kind === "stray" && !!letter.pigeonId && strayHere.has(letter.pigeonId);
-            return (
-              <div key={letter.id} id={`letter-${letter.id}`} className={`letter ${letter.readAt ? "" : "unread"}`}>
-                <span className={`stamp ${STAMP_CLASS[kind]}`}>{t.stamp[kind]}</span>
-                <div className="body">«{body || "…"}»</div>
-                <div className="meta">
-                  {letter.kind === "raven" ? t.unknownSender : t.fromSender(nameOf(from))} · {letter.createdAt.toLocaleString(locale)}
-                </div>
-                {canReply && (
-                  <form action={sendAction} className="stack" style={{ marginTop: 8 }}>
-                    <input type="hidden" name="pigeon" value={letter.pigeonId!} />
-                    <textarea name="message" maxLength={MESSAGE_MAX} placeholder={t.writeTo(nameOf(from))} required />
-                    <button className="go">{t.reply}</button>
-                    <small className="hint">
-                      {t.replyHint} {t.privacyHint}
-                    </small>
-                  </form>
-                )}
-                <div className="row" style={{ marginTop: 6 }}>
-                  {!letter.readAt && (
-                    <form action={readAction}>
-                      <input type="hidden" name="letter" value={letter.id} />
-                      <button>{t.markRead}</button>
-                    </form>
-                  )}
-                  {from && from.userId !== null && (
-                    <>
-                      <form action={blockAction}>
-                        <input type="hidden" name="letter" value={letter.id} />
-                        <button>{t.block}</button>
-                      </form>
-                      <form action={reportAction}>
-                        <input type="hidden" name="letter" value={letter.id} />
-                        <button className="danger">{t.report}</button>
-                      </form>
-                    </>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </section>
-      </div>
-
-      <section className="panel tox" style={{ marginTop: 18 }}>
-        <div className="lbl">{t.inAir}</div>
-        {v.outgoing.length === 0 && v.incoming.length === 0 && <p className="muted">{t.skyStill}</p>}
-        {v.outgoing.map(({ flight, pigeon, to }) => (
-          <FlightTrack
-            key={flight.id}
-            from={loft.name}
-            to={toLabel(flight, to)}
-            departed={flight.departedAt.toISOString()}
-            arrives={flight.arrivesAt.toISOString()}
-            label={`${pigeon.name} → ${toLabel(flight, to)}`}
-            arriving={t.arriving}
-          />
-        ))}
-        {v.incoming.length > 0 && <p className="muted">{t.approaching(v.incoming.length)}</p>}
-      </section>
 
       {v.blocked.length > 0 && (
         <section className="panel blood" style={{ marginTop: 18 }}>
@@ -299,7 +157,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         </section>
       )}
 
-      <form action={forgetAction} style={{ marginTop: 28 }}>
+      <form action={forgetAction} style={{ marginTop: 18 }}>
         <button title={t.forgetTitle}>{t.forget}</button>
       </form>
     </>

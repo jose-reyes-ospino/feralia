@@ -1,5 +1,7 @@
 import { claimGiftAction } from "../../actions";
-import { NewLoftForm, Pigeon, Title } from "../../components";
+import { NewLoftForm, Title } from "../../components";
+import { Dove } from "../../house/dove";
+import { storedAppearance } from "@/lib/appearance";
 import { currentUserId } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { getDict } from "@/lib/locale";
@@ -39,7 +41,7 @@ export default async function Gift({ params }: { params: Promise<{ code: string 
       <p className="sub">{t.giftedSub}</p>
       <div className="panel tox stack">
         <div className="nest" style={{ maxWidth: 200, margin: "0 auto" }}>
-          <Pigeon />
+          <Dove appearance={storedAppearance(gift.pigeon.appearance)} title={gift.pigeon.name} />
           <div>{gift.pigeon.name}</div>
           <small>{t.fromLoft(gift.from.name, fromCity)}</small>
         </div>
