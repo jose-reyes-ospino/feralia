@@ -1,8 +1,9 @@
 import { cookies, headers } from "next/headers";
 import * as SunCalc from "suncalc";
-import { blockAction, careAction, cancelGiftAction, dismissSealAction, forgetAction, giftAction, readAction, reportAction, sendAction, unblockAction } from "./actions";
+import { blockAction, careAction, cancelGiftAction, dismissSealAction, fogAction, forgetAction, giftAction, readAction, reportAction, sendAction, unblockAction } from "./actions";
 import { NewLoftForm, Pigeon, Title } from "./components";
 import { AutoRefresh, FlightTrack } from "./countdown";
+import { Scene } from "./scene";
 import { currentUserId, SEAL_COOKIE } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { ADOPT_CARE, isNight, MESSAGE_MAX, moonIndex, ring } from "@/lib/game";
@@ -60,6 +61,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const ringOf = (homeLoftId: string, id: string) => ring(places.get(v.lofts.get(homeLoftId)?.city ?? loft.city)?.country ?? "??", id);
   const nextArrival = [...v.outgoing.map((o) => o.flight.arrivesAt), ...v.incoming.map((i) => i.arrivesAt)].sort((a, b) => +a - +b)[0];
   const unread = v.inbox.filter((l) => !l.letter.readAt).length;
+  const bodyOf = (b: string) => (b === HAUNTED_LETTER_KEY ? t.hauntedLetter : b);
+  // Strays still waiting in this loft can carry a reply home.
+  const strayHere = new Set(v.here.filter((p) => p.state === "stray").map((p) => p.id));
+  const toLabel = (f: { fromLoftId: string; toLoftId: string }, to: L) => (f.toLoftId === f.fromLoftId ? t.toFog : nameOf(to));
 
   return (
     <>
@@ -92,6 +97,27 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         </div>
       )}
 
+      <Scene
+        pigeons={v.here.map((p) => ({ id: p.id, name: p.name, stray: p.state === "stray", ghost: p.ghost }))}
+        flights={v.outgoing.map(({ flight, pigeon, to }) => ({
+          id: flight.id,
+          label: `${pigeon.name} → ${toLabel(flight, to)}`,
+          departed: flight.departedAt.toISOString(),
+          arrives: flight.arrivesAt.toISOString(),
+        }))}
+        arrivals={v.inbox
+          .filter((l) => !l.letter.readAt)
+          .slice(0, 5)
+          .map(({ letter, from }) => ({
+            id: letter.id,
+            kind: letter.kind,
+            body: bodyOf(letter.body),
+            from: letter.kind === "raven" ? t.unknownSender : t.fromSender(nameOf(from)),
+          }))}
+        incoming={v.incoming.length}
+        text={{ arrivedStray: t.arrivedStray, arrivedGhost: t.arrivedGhost, arrivedLetter: t.arrivedLetter, readIt: t.readIt, close: t.close, tapPigeon: t.tapPigeon }}
+      />
+
       <div className="grid">
         <section className="panel">
           <div className="lbl">{t.inLoft}</div>
@@ -101,7 +127,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
               const home = v.lofts.get(p.homeLoftId);
               const cls = ["nest", p.state === "stray" ? "stray" : "", p.ghost ? "ghost" : ""].join(" ");
               return (
-                <div key={p.id} className={cls}>
+                <div key={p.id} id={`pigeon-${p.id}`} className={cls}>
                   <Pigeon />
                   <div>{p.name}</div>
                   <small className="ring">{ringOf(p.homeLoftId, p.id)}</small>
@@ -114,10 +140,18 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
                   </small>
 
                   {mine && (
-                    <form action={giftAction}>
-                      <input type="hidden" name="pigeon" value={p.id} />
-                      <button>{t.gift}</button>
-                    </form>
+                    <>
+                      <form action={fogAction}>
+                        <input type="hidden" name="pigeon" value={p.id} />
+                        <textarea name="message" maxLength={MESSAGE_MAX} placeholder={t.fogPlaceholder} required />
+                        <button className="go">{t.fog}</button>
+                        <small className="hint">{t.fogHint}</small>
+                      </form>
+                      <form action={giftAction}>
+                        <input type="hidden" name="pigeon" value={p.id} />
+                        <button>{t.gift}</button>
+                      </form>
+                    </>
                   )}
 
                   {!mine && (
@@ -188,14 +222,25 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           {v.inbox.length === 0 && <p className="muted">{t.noLetters}</p>}
           {v.inbox.map(({ letter, from }) => {
             const kind = (letter.kind in t.stamp ? letter.kind : "letter") as keyof typeof t.stamp;
-            const body = letter.body === HAUNTED_LETTER_KEY ? t.hauntedLetter : letter.body;
+            const body = bodyOf(letter.body);
+            const canReply = letter.kind === "stray" && !!letter.pigeonId && strayHere.has(letter.pigeonId);
             return (
-              <div key={letter.id} className={`letter ${letter.readAt ? "" : "unread"}`}>
+              <div key={letter.id} id={`letter-${letter.id}`} className={`letter ${letter.readAt ? "" : "unread"}`}>
                 <span className={`stamp ${STAMP_CLASS[kind]}`}>{t.stamp[kind]}</span>
                 <div className="body">«{body || "…"}»</div>
                 <div className="meta">
                   {letter.kind === "raven" ? t.unknownSender : t.fromSender(nameOf(from))} · {letter.createdAt.toLocaleString(locale)}
                 </div>
+                {canReply && (
+                  <form action={sendAction} className="stack" style={{ marginTop: 8 }}>
+                    <input type="hidden" name="pigeon" value={letter.pigeonId!} />
+                    <textarea name="message" maxLength={MESSAGE_MAX} placeholder={t.writeTo(nameOf(from))} required />
+                    <button className="go">{t.reply}</button>
+                    <small className="hint">
+                      {t.replyHint} {t.privacyHint}
+                    </small>
+                  </form>
+                )}
                 <div className="row" style={{ marginTop: 6 }}>
                   {!letter.readAt && (
                     <form action={readAction}>
@@ -229,10 +274,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
           <FlightTrack
             key={flight.id}
             from={loft.name}
-            to={nameOf(to)}
+            to={toLabel(flight, to)}
             departed={flight.departedAt.toISOString()}
             arrives={flight.arrivesAt.toISOString()}
-            label={`${pigeon.name} → ${nameOf(to)}`}
+            label={`${pigeon.name} → ${toLabel(flight, to)}`}
             arriving={t.arriving}
           />
         ))}

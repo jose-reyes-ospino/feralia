@@ -141,6 +141,35 @@ describe("the pigeon post", () => {
     vi.restoreAllMocks();
   });
 
+  it("a pigeon released into the fog lands as a stray elsewhere, and the reply flies back home", async () => {
+    const mk = async (name: string, i: number) => world.createLoft(db, (await createUser(db)).userId, name, CITIES[i]);
+    const sender = await mk("Faro", 8);
+    await expect(world.releaseToFog(db, sender, (await world.loftView(db, sender)).here[0].id, "")).rejects.toThrow(/needMessage/);
+
+    const mine = (await world.loftView(db, sender)).here.find((p) => p.homeLoftId === sender.id)!;
+    await world.releaseToFog(db, sender, mine.id, "¿Hay alguien ahí?");
+    await world.resolveDueFlights(db, later(48 * 3_600_000));
+
+    // Find where it landed: some other loft now holds it as a stray, with the letter.
+    const { pigeons: P, letters: Lt } = await import("./schema");
+    const { eq } = await import("drizzle-orm");
+    const [landed] = await db.select().from(P).where(eq(P.id, mine.id));
+    expect(landed.state).toBe("stray");
+    expect(landed.currentLoftId).not.toBe(sender.id);
+    const [letter] = await db.select().from(Lt).where(eq(Lt.pigeonId, mine.id));
+    expect(letter.body).toBe("¿Hay alguien ahí?");
+
+    vi.spyOn(Math, "random").mockReturnValue(0.99);
+    const { lofts: Lo } = await import("./schema");
+    const [finder] = await db.select().from(Lo).where(eq(Lo.id, landed.currentLoftId!));
+    await world.sendPigeon(db, finder, mine.id, "Sí. Aquí también hay niebla.");
+    await world.resolveDueFlights(db, later(96 * 3_600_000));
+    const back = await world.loftView(db, sender);
+    expect(back.here.map((p) => p.id)).toContain(mine.id);
+    expect(back.inbox.some((l) => l.letter.body === "Sí. Aquí también hay niebla.")).toBe(true);
+    vi.restoreAllMocks();
+  });
+
   it("landing a flight twice does nothing the second time", async () => {
     const before = (await db.execute("select count(*)::int as n from letters" as never)) as unknown;
     await world.resolveDueFlights(db, later(3_600_000));

@@ -14,4 +14,7 @@
 - [ ] 12. Visual polish pass (animations, sound)
 - [x] 13. Block and report; silencing after 3 reports
 - [x] 14. Security pass: UUID checks, race guards, note keys, rate limits, headers, 8-word seal
-- [ ] 15. Passkeys; QR transfer; web push; CAPTCHA; report review screen
+- [x] 15. Property-based tests for the pure rules
+- [x] 16. Release into the fog; reply to strays
+- [x] 17. Night scene: perched pigeons, flights across the sky, arrival animation
+- [ ] 18. Passkeys; QR transfer; web push; CAPTCHA; report review screen

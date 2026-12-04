@@ -132,6 +132,15 @@ export async function sendAction(form: FormData) {
   });
 }
 
+export async function fogAction(form: FormData) {
+  const { db, loft } = await myLoft();
+  const pigeon = uuid(form, "pigeon");
+  await play(async () => {
+    await world.releaseToFog(db, loft, pigeon, cleanMessage(form.get("message")));
+    return "fogReleased";
+  });
+}
+
 export async function careAction(form: FormData) {
   const { db, loft } = await myLoft();
   const pigeon = uuid(form, "pigeon");

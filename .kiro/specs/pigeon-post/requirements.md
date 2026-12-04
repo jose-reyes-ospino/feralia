@@ -30,6 +30,15 @@
 - A player SHALL be able to release a stray home with a message, contacting its owner.
 - Every new loft SHALL receive a stray from "El Palomar de la Colina" 45 s after creation.
 
+## 5b. Release into the fog
+- A player SHALL be able to release a pigeon born in their loft, at home, with a non-empty message.
+- THE SYSTEM SHALL land it at a random other player loft as a stray carrying the message, after the flight time to that loft.
+- WHEN a player has a stray in their loft THE SYSTEM SHALL offer "Reply" on its letter; replying sends the stray home with the reply.
+- WHEN no other loft exists THE SYSTEM SHALL refuse with a message instead of losing the pigeon.
+
 ## 6. Loft screen
+- A night scene shows the loft with every pigeon in it perched; tapping one jumps to its card.
+- Outgoing flights cross the sky at their real progress. Incoming flights show only as a sign in the sky.
+- WHEN an unread letter arrives that this browser has not seen THE SYSTEM SHALL play an arrival animation once and show the letter, with a still version under reduced motion.
 - Shows pigeons in the loft, own pigeons elsewhere, open gifts, letters (unread first), outgoing flights with live countdown, and a count of incoming flights without details.
 - Shows city, moon phase and whether it is night.

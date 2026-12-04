@@ -178,6 +178,35 @@ export async function sendPigeon(db: DB, loft: Loft, pigeonId: string, message: 
   return { arrivesAt, homeName: home.name, haunted: home.userId === null };
 }
 
+/**
+ * A pigeon born here, released on purpose into the fog with a letter. Like a message in a bottle,
+ * it gets lost and lands at a random loft as a stray; whoever finds it can reply by sending it home.
+ */
+export async function releaseToFog(db: DB, loft: Loft, pigeonId: string, message: string) {
+  if (!message) throw new GameError("needMessage");
+  const [p] = await db
+    .select()
+    .from(pigeons)
+    .where(and(eq(pigeons.id, pigeonId), eq(pigeons.currentLoftId, loft.id), eq(pigeons.homeLoftId, loft.id), eq(pigeons.state, "home")))
+    .limit(1);
+  if (!p) throw new GameError("cantFly");
+  const landedId = await randomOtherLoft(db, [loft.id]);
+  if (!landedId) throw new GameError("noOneOut");
+  const [landed] = await db.select().from(lofts).where(eq(lofts.id, landedId)).limit(1);
+  const arrivesAt = new Date(Date.now() + flightMs(distanceKm(loft, landed), timeScale()));
+
+  await db.transaction(async (tx) => {
+    const moved = await tx
+      .update(pigeons)
+      .set({ state: "flying", currentLoftId: null })
+      .where(and(eq(pigeons.id, p.id), eq(pigeons.currentLoftId, loft.id), eq(pigeons.state, "home")))
+      .returning({ id: pigeons.id });
+    if (!moved[0]) throw new GameError("cantFly");
+    await tx.insert(flights).values({ pigeonId: p.id, fromLoftId: loft.id, toLoftId: loft.id, message, arrivesAt, outcome: "lost", landedLoftId: landedId });
+  });
+  return { arrivesAt };
+}
+
 /** Caring for a stray. Enough care and it forgets its old home. */
 export async function careForStray(db: DB, loft: Loft, pigeonId: string): Promise<"cared" | "adopted"> {
   const [p] = await db.select().from(pigeons).where(and(eq(pigeons.id, pigeonId), eq(pigeons.currentLoftId, loft.id), eq(pigeons.state, "stray"))).limit(1);

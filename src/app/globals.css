@@ -103,3 +103,53 @@ code.link { display: block; word-break: break-all; background: #05010a; border: 
 .credit { margin-top: 40px; font-size: 10px; opacity: .7; }
 .hint { display: block; font-size: 10px; color: var(--soft); line-height: 1.3; }
 button.danger:hover { border-color: var(--blood); box-shadow: 0 0 10px var(--blood); color: var(--blood); }
+
+/* ---------- The scene ---------- */
+.scene { position: relative; height: 420px; border: 2px solid var(--vio); border-radius: 10px; overflow: hidden; margin-bottom: 18px;
+  background: linear-gradient(180deg, #07021a 0%, #120533 55%, #1b0a35 100%); color: var(--ink);
+  box-shadow: 0 0 14px var(--vio), inset 0 0 40px rgba(0,0,0,.8); }
+.scene .sky { position: absolute; inset: 0; }
+.scene .star { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #e9ffe0; opacity: .7; animation: twinkle 3.5s ease-in-out infinite; }
+@keyframes twinkle { 50% { opacity: .15; } }
+.scene .moon { position: absolute; right: 9%; top: 9%; width: 58px; height: 58px; border-radius: 50%; background: #d6ffcb; box-shadow: 0 0 30px 8px rgba(57,255,20,.4); }
+.scene .moon::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #0a0322; transform: translate(16px, -5px); }
+.scene .mist { position: absolute; left: -30%; width: 160%; height: 40%; pointer-events: none; opacity: .5;
+  background: radial-gradient(ellipse at 30% 50%, rgba(57,255,20,.12), transparent 55%), radial-gradient(ellipse at 75% 60%, rgba(176,38,255,.16), transparent 55%); }
+.scene .m1 { bottom: 18%; animation: drift 22s ease-in-out infinite alternate; }
+.scene .m2 { bottom: -6%; animation: drift 30s ease-in-out infinite alternate-reverse; }
+.scene .flock .far { position: absolute; width: 22px; height: 15px; color: #2a1f3d; opacity: .7; }
+.scene .flock .f1 { top: 16%; animation: cross 26s linear infinite; }
+.scene .flock .f2 { top: 24%; animation: cross 34s linear infinite 9s; }
+@keyframes cross { from { left: -6%; } to { left: 106%; } }
+.scene .flyer { position: absolute; transform: translate(-50%, -50%); transition: left 1s linear, top 1s linear; text-align: center; z-index: 3; }
+.scene .flyer svg { width: 52px; height: 35px; color: #3c2f52; filter: drop-shadow(0 0 6px var(--tox)); }
+.scene .flyer span { display: block; font-size: 10px; color: var(--tox); white-space: nowrap; text-shadow: 0 0 6px #000; }
+.scene .flap { animation: flap .45s ease-in-out infinite alternate; transform-origin: center; }
+@keyframes flap { to { transform: scaleY(.72) translateY(-2px); } }
+.scene .omen { position: absolute; left: 8%; top: 12%; font-family: Georgia, serif; font-size: 22px; color: var(--pum); text-shadow: 0 0 10px var(--pum); animation: twinkle 2s infinite; }
+.scene .loft { position: absolute; left: 50%; bottom: 0; width: min(560px, 100%); transform: translateX(-50%); }
+.scene .perched { position: absolute; transform: translate(-50%, -50%); text-align: center; text-decoration: none; color: var(--ink); z-index: 4; animation: bob 2.6s ease-in-out infinite; }
+.scene .perched svg { width: 46px; height: 31px; color: #4a3a66; transition: transform .2s; }
+.scene .perched .flip { transform: scaleX(-1); }
+.scene .perched:hover svg, .scene .perched:focus-visible svg { color: #6b55a0; filter: drop-shadow(0 0 6px var(--tox)); }
+.scene .perched small { display: block; font-size: 9px; color: var(--soft); opacity: 0; transition: opacity .2s; text-shadow: 0 0 4px #000; }
+.scene .perched:hover small, .scene .perched:focus-visible small { opacity: 1; }
+.scene .perched.stray svg { color: #7a5233; }
+.scene .perched.ghost svg { color: #c9ffbd; opacity: .8; filter: drop-shadow(0 0 6px var(--tox)) drop-shadow(0 0 14px var(--tox)); }
+@keyframes bob { 50% { transform: translate(-50%, calc(-50% - 2px)); } }
+.scene .swoop { position: absolute; z-index: 6; width: 70px; animation: swoop 2.6s cubic-bezier(.3,.1,.3,1) forwards; }
+.scene .swoop svg { width: 70px; height: 47px; color: #c9ffbd; filter: drop-shadow(0 0 10px var(--tox)) drop-shadow(0 0 20px var(--tox)); }
+@keyframes swoop {
+  0% { left: 105%; top: -12%; transform: rotate(-12deg) scale(1.3); }
+  55% { left: 62%; top: 26%; transform: rotate(-4deg) scale(1.1); }
+  100% { left: 46%; top: 40%; transform: rotate(0) scale(.8); opacity: .9; }
+}
+.scene .arrival { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 7; width: min(420px, 90%);
+  background: #0a0414; color: var(--ink); border: 2px solid var(--pum); border-radius: 10px; padding: 16px; box-shadow: 0 0 18px var(--pum), 8px 8px 0 var(--vio);
+  animation: pop .35s cubic-bezier(.2,.9,.3,1.3); }
+@keyframes pop { from { transform: translate(-50%, -50%) scale(.6); opacity: 0; } }
+.scene .arrival .body { font-family: Georgia, serif; font-style: italic; font-size: 18px; margin: 12px 0 6px; }
+.scene .arrival .meta { font-size: 11px; color: var(--soft); margin: 0 0 12px; }
+.scene .tap { position: absolute; left: 12px; bottom: 6px; margin: 0; font-size: 10px; color: var(--soft); z-index: 5; }
+.nest:target, .letter:target { outline: 2px solid var(--tox); outline-offset: 4px; box-shadow: 0 0 16px rgba(57,255,20,.5); }
+@media (prefers-reduced-motion: reduce) { .scene .flyer { transition: none; } }
